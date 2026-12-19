@@ -1,0 +1,11 @@
+<template>
+<style>#root{position:absolute;inset:0}#fade-black{position:absolute;inset:0;background:#000}</style>
+<div id="root" data-composition-id="fade" data-width="1080" data-height="1920">
+<div id="fade-black" class="clip" data-start="0" data-duration="1.8" data-track-index="0"></div>
+</div>
+<script>
+const tl = gsap.timeline({ paused: true });
+tl.fromTo("#fade-black",{opacity:0},{opacity:1,duration:1.7,ease:"power1.in"},0);
+window.__timelines["fade"] = tl;
+</script>
+</template>
