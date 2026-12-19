@@ -4,7 +4,8 @@ Usage: build.py <edit.json> [--redo] [--force]
   --force allow a 4th+ version (only if Connor asked)
 Edit file:
 { "name": "steelhead",
-  "hook": "700 miles from the ocean",            # "/" = new line
+  "format": "story",                             # moment | story | youtube
+  "hook": "700 miles from the ocean",            # "/" = new line; "" = no hook text (usual for moment/youtube)
   "clips": [ {"src": "IMG_0971", "in": 0.0, "out": 25.0, "audio": true,  "grade": "river"},
              {"src": "IMG_0970", "in": 1.5, "out": 7.0,  "audio": false, "grade": "underwater"} ],
   "music": {"file": "music/the-long-road.mp3", "from_clip": 1, "volume": 0.55}   # or null
@@ -16,10 +17,13 @@ REEL = os.environ.get('REEL_HOME', os.path.expanduser('~/reel-machine'))
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 args = [a for a in sys.argv[1:] if not a.startswith('--')]; force = '--force' in sys.argv; redo = '--redo' in sys.argv
 E = json.load(open(args[0])); name = E['name']
+fmt = E.get('format', 'story')
+if fmt not in ('moment', 'story', 'youtube'): sys.exit('format must be moment, story or youtube')
+W, H = (1920, 1080) if fmt == 'youtube' else (1080, 1920)
 errs, warns = [], []
 # --- rule checks ---------------------------------------------------------
 BAD = re.compile(r'(pov|follow|subscribe|link in bio|wait for it|!|[\U0001F300-\U0001FAFF\u2600-\u27BF])', re.I)
-if BAD.search(E.get('hook', '')): errs.append('hook breaks the style rules (no POV, emoji, "!" or calls to action)')
+if E.get('hook') and BAD.search(E['hook']): errs.append('hook breaks the style rules (no POV, emoji, "!" or calls to action)')
 if len(E.get('hook', '')) > 60: warns.append('hook is long: keep it to one short line')
 def silences(src):
     p = f'{REEL}/captions/{src}.silence'; s = []; cur = None
@@ -51,11 +55,12 @@ for i, c in enumerate(E['clips']):
 m = E.get('music')
 if m:
     if not os.path.exists(os.path.join(KIT, m['file'])) and not os.path.exists(m['file']): errs.append(f"music file {m['file']} not found")
-    if m['from_clip'] == 0: errs.append('music must not start at the beginning: start it at the release')
+    if m['from_clip'] == 0 and fmt == 'story': errs.append('story: music must not start at the beginning, start it at the release')
+    if fmt == 'moment': warns.append('moment: usually no music in the file, so Connor adds a trending song in Instagram')
     for j, c in enumerate(E['clips'][m['from_clip']:], m['from_clip']):
         if c.get('audio', True): warns.append(f'clip {j} has voices under the music: mute it if the talking is garbled')
-if total > 90: warns.append(f'reel is {total:.0f}s: stories should be 60-75s, cut dead air')
-if total < 20: warns.append(f'reel is only {total:.0f}s')
+LIM = {'moment': (8, 25), 'story': (45, 150), 'youtube': (360, 1500)}[fmt]
+if not LIM[0] <= total <= LIM[1]: warns.append(f'{fmt} is {total:.0f}s: aim for {LIM[0]}-{LIM[1]}s')
 vers = sorted(glob.glob(f'{REEL}/reels/{name}-v[0-9]*')); vers = [v for v in vers if not v.endswith('-nomusic')]
 N = len(vers) + (0 if redo and vers else 1)
 if N > 3: (warns if force else errs).append(f'this would be version {N}. The 3-version rule says stop: gather ALL of Connor\'s notes at once, or pass --force if he asked for it')
@@ -74,27 +79,33 @@ for i, c in enumerate(E['clips']):
     if not os.path.exists(f'{proj}/{src}'): os.link(f"{REEL}/work/{c['src']}.mp4", f'{proj}/{src}') if os.stat(f"{REEL}/work").st_dev == os.stat(proj).st_dev else shutil.copy(f"{REEL}/work/{c['src']}.mp4", f'{proj}/{src}')
     du = round(c['out'] - c['in'], 2); starts.append(t)
     a = f'data-has-audio="true" data-volume="{c.get("volume", 1.0)}" data-fade-in="{F}" data-fade-out="{F}"' if c.get('audio', True) else 'muted'
-    vids.append(f'<video id="c{i}" class="clip" src="{src}" data-start="{t:.2f}" data-duration="{du}" data-media-start="{c["in"]}" data-track-index="0" {a} playsinline style="position:absolute;left:0;top:0;width:1080px;height:1920px;object-fit:cover;z-index:1"></video>')
+    vids.append(f'<video id="c{i}" class="clip" src="{src}" data-start="{t:.2f}" data-duration="{du}" data-media-start="{c["in"]}" data-track-index="0" {a} playsinline style="position:absolute;left:0;top:0;width:{W}px;height:{H}px;object-fit:cover;z-index:1"></video>')
     t = round(t + du, 2)
 TOTAL = t; music = ''
 if m:
     mf = m['file'] if os.path.isabs(m['file']) else os.path.join(KIT, m['file'])
     shutil.copy(mf, f'{proj}/assets/music.mp3'); ms = round(starts[m['from_clip']] + 0.1, 2)
     music = f'<audio id="music" class="clip" src="assets/music.mp3" data-start="{ms}" data-duration="{round(TOTAL-ms,2)}" data-media-start="{m.get("music_in",0)}" data-track-index="1" data-volume="{m.get("volume",0.55)}" data-fade-in="0.8" data-fade-out="1.5"></audio>'
-lines = ''.join(f'<div class="line">{x.strip()}</div>' for x in E['hook'].split('/'))
-h = open(f'{proj}/compositions/hook.html').read().replace('__LINES__', lines); open(f'{proj}/compositions/hook.html', 'w').write(h)
+lines = ''.join(f'<div class="line">{x.strip()}</div>' for x in E.get('hook', '').split('/') if x.strip())
+h = open(f'{proj}/compositions/hook.html').read().replace('__LINES__', lines)
+h = h.replace('data-width="1080" data-height="1920"', f'data-width="{W}" data-height="{H}"')
+if fmt == 'youtube': h = h.replace('top:430px', 'top:120px')
+open(f'{proj}/compositions/hook.html', 'w').write(h)
+fd0 = open(f'{proj}/compositions/fade.html').read().replace('data-width="1080" data-height="1920"', f'data-width="{W}" data-height="{H}"'); open(f'{proj}/compositions/fade.html', 'w').write(fd0)
+hook_div = (f'<div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="4.4" data-track-index="2" data-track-kind="graphics" data-width="{W}" data-height="{H}" style="position:absolute;inset:0;z-index:10"></div>' if lines else '')
 fs = round(TOTAL - 1.6, 2)
+fade_div = '' if fmt == 'moment' else f'<div id="fade" data-composition-id="fade" data-composition-src="compositions/fade.html" data-start="{fs}" data-duration="1.6" data-track-index="3" data-track-kind="graphics" data-width="{W}" data-height="{H}" style="position:absolute;inset:0;z-index:20"></div>'
 fd = open(f'{proj}/compositions/fade.html').read().replace('data-duration="1.8"', 'data-duration="1.6"').replace('duration:1.7', 'duration:1.5'); open(f'{proj}/compositions/fade.html', 'w').write(fd)
 html = f'''<!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=1080, height=1920">
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width={W}, height={H}">
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
-<style>*{{margin:0;padding:0;box-sizing:border-box}}html,body{{width:1080px;height:1920px;overflow:hidden;background:#000}}#root{{position:relative;width:100%;height:100%}}</style>
+<style>*{{margin:0;padding:0;box-sizing:border-box}}html,body{{width:{W}px;height:{H}px;overflow:hidden;background:#000}}#root{{position:relative;width:100%;height:100%}}</style>
 </head><body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="{TOTAL}" data-width="1080" data-height="1920">
+<div id="root" data-composition-id="main" data-start="0" data-duration="{TOTAL}" data-width="{W}" data-height="{H}">
 {chr(10).join(vids)}
 {music}
-<div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="4.4" data-track-index="2" data-track-kind="graphics" data-width="1080" data-height="1920" style="position:absolute;inset:0;z-index:10"></div>
-<div id="fade" data-composition-id="fade" data-composition-src="compositions/fade.html" data-start="{fs}" data-duration="1.6" data-track-index="3" data-track-kind="graphics" data-width="1080" data-height="1920" style="position:absolute;inset:0;z-index:20"></div>
+{hook_div}
+{fade_div}
 </div>
 <script>window.__timelines["main"] = gsap.timeline({{ paused: true }});</script>
 </body></html>'''

@@ -15,6 +15,8 @@ rm -rf "$P-nomusic"; cp -R "$P" "$P-nomusic"; rm -rf "$P-nomusic/.hyperframes"
 python3 -I -c "import re,sys;p=sys.argv[1]+'/index.html';s=open(p).read();open(p,'w').write(re.sub(r'<audio[^>]*id=\"music\"[^>]*></audio>','',s))" "$P-nomusic"
 mkdir -p "$REEL/out"; OUT="$REEL/out/$NAME"
 finish(){ # $1 raw  $2 final  $3 crf-or-copy
+  if [ -z "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1")" ]; then
+    if [ "$3" = copy ]; then cp "$1" "$2"; else ffmpeg -v error -y -i "$1" -c:v libx264 -preset slow -crf 17 -maxrate 16M -bufsize 32M -pix_fmt yuv420p -movflags +faststart "$2"; fi; return; fi
   J=$(ffmpeg -hide_banner -i "$1" -af "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json" -f null - 2>&1 | sed -n '/{/,/}/p')
   AF=$(echo "$J" | python3 -I -c "import json,sys;d=json.load(sys.stdin);print(f\"highpass=f=70,loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={d['input_i']}:measured_TP={d['input_tp']}:measured_LRA={d['input_lra']}:measured_thresh={d['input_thresh']}:offset={d['target_offset']}:linear=true\")")
   if [ "$3" = copy ]; then V="-c:v copy"; else V="-c:v libx264 -preset slow -crf 17 -maxrate 16M -bufsize 32M -pix_fmt yuv420p"; fi

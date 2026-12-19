@@ -6,9 +6,12 @@ proj, mp4 = sys.argv[1:3]
 REEL = os.environ.get('REEL_HOME', os.path.expanduser('~/reel-machine'))
 C = json.load(open(f'{proj}/cuts.json')); base = mp4[:-4]
 wav = base + '-check.wav'
-subprocess.run(['ffmpeg','-v','error','-y','-i',mp4,'-ar','16000','-ac','1','-c:a','pcm_s16le',wav],check=True)
-subprocess.run(['whisper-cli','-m',f'{REEL}/models/ggml-small.en.bin','-f',wav,'-oj','-of',base+'-check','-ml','1','-sow'],capture_output=True)
-W = [(x['offsets']['from']/1000, x['text'].strip()) for x in json.load(open(base+'-check.json'))['transcription'] if x['text'].strip()]
+has_audio = bool(subprocess.run(['ffprobe','-v','error','-select_streams','a','-show_entries','stream=index','-of','csv=p=0',mp4],capture_output=True,text=True).stdout.strip())
+W = []
+if not has_audio: print('\n== NO SOUND in this file (fine for a moment: Connor adds a song in Instagram) ==')
+if has_audio: subprocess.run(['ffmpeg','-v','error','-y','-i',mp4,'-ar','16000','-ac','1','-c:a','pcm_s16le',wav],check=True)
+if has_audio: subprocess.run(['whisper-cli','-m',f'{REEL}/models/ggml-small.en.bin','-f',wav,'-oj','-of',base+'-check','-ml','1','-sow'],capture_output=True)
+if has_audio: W = [(x['offsets']['from']/1000, x['text'].strip()) for x in json.load(open(base+'-check.json'))['transcription'] if x['text'].strip()]
 print('\n== WORDS AT EACH CUT (read these: every word must be whole, no half words) ==')
 for t in C['starts'][1:]:
     near = [w for a, w in W if t - 2.5 <= a <= t + 2.0]
@@ -29,7 +32,9 @@ if ms:
         print(f'\n== MUSIC == level {med:.0f} dB; ' + ('steady, no dips' if not dips else f'DIPS at {dips}s: fix before showing Connor'))
 sheet = base + '-check.jpg'
 tt = [0.5, 3.0] + [s + 0.3 for s in C['starts'][1:]] + [C['total'] - 2.5, C['total'] - 1.0]
+tt = [x for x in tt if x < C['total'] - 0.05]
 sel = '+'.join(f'eq(n\\,{int(round(x*30))})' for x in tt)
 subprocess.run(['ffmpeg','-v','error','-y','-i',mp4,'-vf',f"select='{sel}',scale=180:-2,tile={len(tt)}x1",'-frames:v','1','-fps_mode','vfr',sheet])
 print(f'\n== FRAMES == look at {sheet} (start, hook, after each cut, ending): check crop, hands on lens, ending not dragging')
-for f in (wav, base + '-check.json'): os.remove(f)
+for f in (wav, base + '-check.json'):
+    if os.path.exists(f): os.remove(f)

@@ -1,6 +1,6 @@
 # crushreel
 
-A reel maker for **@crushfishing** that runs in your own terminal. You drop in raw iPhone fishing clips, and your AI (Claude Code or Codex) turns them into a calm, story-first vertical reel in the CrushFishing style, in **3 versions or fewer**.
+A video maker for **@crushfishing**: Instagram moments, story reels and YouTube films, that runs in your own terminal. You drop in raw iPhone fishing clips, and your AI (Claude Code or Codex) turns them into a calm, story-first vertical reel in the CrushFishing style, in **3 versions or fewer**.
 
 Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 
@@ -12,7 +12,7 @@ Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 2. Open your terminal and start your AI:
    - **Claude Code:** type `claude`, then `/crushreel`
    - **Codex:** type `codex`, then say *"use crushreel to make a reel from my new clips"*
-3. Answer its one question (lines to keep, moments to drop, or a song you'll add in Instagram).
+3. Answer its one question: a **moment** (8-25 s), a **story** (about a minute) or a **YouTube** film, plus any lines to keep or drop.
 4. It shows you the story plan and **3 hook options** in one image. Pick one.
 5. You get **version 1** as 3 files in `~/reel-machine/out/`:
    - `name-v1.mp4`: full quality
@@ -22,32 +22,40 @@ Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 
 ---
 
-## Install (one time)
+## Install (one time, about 30 minutes)
 
+**1. Homebrew.** Paste this in the **Terminal app** (it asks for your Mac password, and nothing shows as you type):
 ```bash
-# 1. Homebrew: run this in the Terminal app (it asks for your Mac password)
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> ~/.zprofile && eval "$(/opt/homebrew/bin/brew shellenv)"
-
-# 2. The tools
-brew install ffmpeg whisper-cpp node
-python3 -m pip install --user --break-system-packages pillow
-
-# 3. This kit
-git clone https://github.com/keltysage01/crushreel ~/reel-machine/crushreel
-
-# 4. Turn it into a command
-ln -s ~/reel-machine/crushreel ~/.claude/skills/crushreel                          # Claude Code
-mkdir -p ~/.codex/skills && ln -s ~/reel-machine/crushreel ~/.codex/skills/crushreel  # Codex
-
-# 5. HyperFrames (the video renderer)
-claude plugin marketplace add heygen-com/hyperframes && claude plugin install hyperframes@hyperframes
-
-# 6. Check everything. It tells you the exact fix for anything missing (the Whisper model, the music track)
-bash ~/reel-machine/crushreel/scripts/setup-check.sh
 ```
 
-The music track isn't in this repo because its license doesn't allow sharing the file. Download **"The Long Road"** free from [mixkit.co](https://mixkit.co) and save it as `~/reel-machine/crushreel/music/the-long-road.mp3`.
+**2. Everything else, with one script:**
+```bash
+eval "$(/opt/homebrew/bin/brew shellenv)"
+git clone https://github.com/keltysage01/crushreel ~/reel-machine/crushreel
+bash ~/reel-machine/crushreel/install.sh
+```
+
+It installs and connects, in order:
+| # | What | Why |
+|---|---|---|
+| 1 | Homebrew check | the Mac's tool installer |
+| 2 | ffmpeg, whisper-cpp, node, aubio, yt-dlp, jq | video, speech-to-text, beat finding, downloading reference reels |
+| 3 | Python packages (Pillow, OpenCV, Gemini, Whisper) | hook images and Ghost Editor |
+| 4 | The Whisper model (466 MB) | transcribes the clips on your Mac |
+| 5 | HyperFrames | renders the videos |
+| 6 | The `/crushreel` command | for Claude Code and Codex |
+| 7 | *Optional:* Ghost Editor, Claude Shorts, FFmpeg skill | talking videos, finding the best moments, extra video tools |
+| 8 | *Optional:* Metricool | schedule posts to YouTube, Instagram and TikTok |
+
+**It asks before** two things: building the caption-ready ffmpeg (it trusts a community Homebrew add-on and takes 20-40 minutes), and installing the extras.
+
+**3. Things only you can do:**
+- **Music:** download "The Long Road" free from [mixkit.co](https://mixkit.co) and save it as `~/reel-machine/crushreel/music/the-long-road.mp3`. Its license doesn't allow sharing the file, so it isn't in this repo.
+- **Gemini key** (optional, for Ghost Editor): get a free one at https://aistudio.google.com/apikey, copy it, then **type** (don't paste): `bash ~/reel-machine/crushreel/scripts/save-gemini-key.sh`. Never paste the key into the AI chat.
+- **Metricool** (optional): make an account, connect YouTube, Instagram and TikTok, then in Claude Code type `/mcp`, pick metricool and sign in.
+
+Then open a **new** Terminal window and run `bash ~/reel-machine/crushreel/scripts/setup-check.sh`. Everything should say OK.
 
 ---
 
@@ -58,7 +66,9 @@ The AI does the taste: it reads the story and picks the moments and the hook. Th
 | File | What it does |
 |---|---|
 | `SKILL.md` | The instructions the AI follows, step by step, including the **3-version rule**. |
-| `rules.md` | Connor's taste: no captions, no cheesy hooks, no "follow for more", music only at the release, and what hooks get views on his page. **New notes get added here after every reel.** |
+| `rules.md` | What works, from real view counts on his page, 5 big fly fishing Instagram accounts and 12 YouTube channels. The rules for each format, plus Connor's taste. **New notes get added here after every video.** |
+| `install.sh` | One-time setup of everything: tools, model, HyperFrames, the command, and the optional extras. |
+| `scripts/save-gemini-key.sh` | Saves a Gemini key from the clipboard without it ever showing on screen. |
 | `scripts/setup-check.sh` | Checks that every tool is installed and prints the fix for anything missing. |
 | `scripts/prep.sh` | Converts iPhone clips (including HDR) into clean, high-quality copies, transcribes them with Whisper, and finds the real silences. |
 | `scripts/lines.py` | Makes `captions/<clip>.lines.txt`: every spoken line with **safe cut points**, measured from the audio so no word gets cut in half. |
