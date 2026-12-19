@@ -7,9 +7,11 @@ G_RIVER='{"adjust":{"contrast":0.10,"blacks":-0.06,"highlights":-0.08,"shadows":
 G_UNDER='{"adjust":{"contrast":0.14,"blacks":-0.08,"temperature":0.02,"tint":0.03,"vibrance":0.06,"saturation":-0.06},"details":{"vignette":0.10}}'
 python3 -I -c "import json;[print(f'c{i}',c.get('grade','river')) for i,c in enumerate(json.load(open('edit.json'))['clips'])]" | while read id g; do
   [ "$g" = none ] && continue; G="$G_RIVER"; [ "$g" = underwater ] && G="$G_UNDER"
+  ev render status "Color grading clip ${id#c} ($g look)" "{\"cut\":${id#c},\"grade\":\"$g\"}"
   hf media-treatment --selector "#$id" --grading "$G" --apply --json >/dev/null 2>&1 || echo "WARN grade failed on $id"
 done
-hf check --json 2>/dev/null | python3 -I -c "import json,sys;d=json.load(sys.stdin);print('check ok' if d['ok'] else 'CHECK FAILED');sys.exit(0 if d['ok'] else 1)" || { hf check; exit 1; }
+ev render status "Checking the project for errors"
+hf check --json 2>/dev/null | python3 -I -c "import json,sys;d=json.load(sys.stdin);print('check ok' if d['ok'] else 'CHECK FAILED');sys.exit(0 if d['ok'] else 1)" || { ev render error "Project check failed: fixing needed"; hf check; exit 1; }
 # no-music twin
 rm -rf "$P-nomusic"; cp -R "$P" "$P-nomusic"; rm -rf "$P-nomusic/.hyperframes"
 python3 -I -c "import re,sys;p=sys.argv[1]+'/index.html';s=open(p).read();open(p,'w').write(re.sub(r'<audio[^>]*id=\"music\"[^>]*></audio>','',s))" "$P-nomusic"
@@ -22,11 +24,26 @@ finish(){ # $1 raw  $2 final  $3 crf-or-copy
   if [ "$3" = copy ]; then V="-c:v copy"; else V="-c:v libx264 -preset slow -crf 17 -maxrate 16M -bufsize 32M -pix_fmt yuv420p"; fi
   ffmpeg -v error -y -i "$1" $V -af "$AF" -ar 48000 -c:a aac -b:a 256k -movflags +faststart "$2"
 }
-echo "rendering $NAME ..."; hf render --quality delivery -o "$OUT-raw.mp4" 2>&1 | grep -E "rendered in|rror"
-(cd "$P-nomusic" && hf render --quality delivery -o "$OUT-nm-raw.mp4" 2>&1 | grep -E "rendered in|rror")
+progress(){ # read render output, send % to the studio
+  local last=-5 pct
+  tr '\r' '\n' | while IFS= read -r ln; do
+    case "$ln" in *"rendered in"*|*rror*) echo "$ln";; esac
+    pct=$(echo "$ln" | grep -oE '[0-9]{1,3}(\.[0-9]+)?%' | tail -1 | cut -d. -f1 | tr -d %)
+    if [ -z "$pct" ]; then f=$(echo "$ln" | grep -oE '[0-9]+ ?/ ?[0-9]+' | tail -1 | tr -d ' '); [ -n "$f" ] && [ "${f#*/}" -gt 0 ] && pct=$(( ${f%/*} * 100 / ${f#*/} )); fi
+    if [ -n "$pct" ] && [ "$pct" -le 100 ] && [ $((pct - last)) -ge 3 ]; then last=$pct; ev render progress "$1 $pct%" "{\"pct\":$pct,\"pass\":\"$2\"}"; fi
+  done
+}
+echo "rendering $NAME ..."; ev render status "Rendering the reel frame by frame" '{"pass":"main"}'
+hf render --quality delivery -o "$OUT-raw.mp4" 2>&1 | progress "Rendering" main
+ev render status "Rendering the no-music copy (for a trending song)" '{"pass":"nomusic"}'
+(cd "$P-nomusic" && hf render --quality delivery -o "$OUT-nm-raw.mp4" 2>&1 | progress "No-music copy" nomusic)
+ev render status "Evening out the loudness for phones (-14 LUFS)"
 finish "$OUT-raw.mp4" "$OUT.mp4" copy
+ev render status "Making the smaller share copy"
 finish "$OUT.mp4" "$OUT-share.mp4" crf
 finish "$OUT-nm-raw.mp4" "$OUT-no-music.mp4" crf
+ev render output "3 files ready" "{\"video\":\"out/$NAME.mp4\",\"share\":\"out/$NAME-share.mp4\",\"nomusic\":\"out/$NAME-no-music.mp4\"}"
 rm -f "$OUT-raw.mp4" "$OUT-nm-raw.mp4"
 python3 -I "$KIT/scripts/verify.py" "$P" "$OUT.mp4"
 ls -lh "$OUT.mp4" "$OUT-share.mp4" "$OUT-no-music.mp4" | awk '{print $5, $9}'
+ev qa ok "Checks passed. Version ready for Connor." "{\"done\":true,\"video\":\"out/$NAME.mp4\"}"

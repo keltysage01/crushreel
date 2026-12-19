@@ -15,15 +15,18 @@ import json, sys, os, re, glob, shutil, subprocess
 os.environ['PATH'] = '/opt/homebrew/bin:/usr/local/bin:' + os.environ.get('PATH', '')
 REEL = os.environ.get('REEL_HOME', os.path.expanduser('~/reel-machine'))
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(KIT, 'scripts')); from ev import emit
 args = [a for a in sys.argv[1:] if not a.startswith('--')]; force = '--force' in sys.argv; redo = '--redo' in sys.argv
 E = json.load(open(args[0])); name = E['name']
 fmt = E.get('format', 'story')
 if fmt not in ('moment', 'story', 'youtube'): sys.exit('format must be moment, story or youtube')
 W, H = (1920, 1080) if fmt == 'youtube' else (1080, 1920)
 errs, warns = [], []
+emit('rules', 'say', f'Checking the {fmt} edit against Connor\'s rules')
 # --- rule checks ---------------------------------------------------------
 BAD = re.compile(r'(pov|follow|subscribe|link in bio|wait for it|!|[\U0001F300-\U0001FAFF\u2600-\u27BF])', re.I)
 if E.get('hook') and BAD.search(E['hook']): errs.append('hook breaks the style rules (no POV, emoji, "!" or calls to action)')
+elif E.get('hook'): emit('rules', 'ok', f'Hook "{E["hook"].replace("/", " ")}" is tasteful: no POV, emoji or hype')
 if len(E.get('hook', '')) > 60: warns.append('hook is long: keep it to one short line')
 def silences(src):
     p = f'{REEL}/captions/{src}.silence'; s = []; cur = None
@@ -52,6 +55,8 @@ for i, c in enumerate(E['clips']):
             if not any(a - 0.15 <= t <= b + 0.15 for a, b in s) and not quiet(c['src'], t):
                 sug = next((round(t + d, 2) for k in range(1, 16) for d in (k * 0.02, -k * 0.02) if quiet(c['src'], t + d)), None)
                 errs.append(f"clip {i} ({c['src']}) {edge}={t}: not in a quiet spot, a word may be cut. " + (f"Nearest quiet point: {sug}" if sug is not None else f"Use a safe point from captions/{c['src']}.lines.txt"))
+                emit('rules', 'error', f"Cut at {t:.2f}s in {c['src']} would clip a word" + (f", moving it to {sug}" if sug is not None else ''), clip=c['src'], at=t, cut=i, edge=edge, good=False)
+            else: emit('rules', 'ok', f"Cut at {t:.2f}s in {c['src']} lands in silence", clip=c['src'], at=t, cut=i, edge=edge, good=True)
 m = E.get('music')
 if m:
     if not os.path.exists(os.path.join(KIT, m['file'])) and not os.path.exists(m['file']): errs.append(f"music file {m['file']} not found")
@@ -64,9 +69,10 @@ if not LIM[0] <= total <= LIM[1]: warns.append(f'{fmt} is {total:.0f}s: aim for 
 vers = sorted(glob.glob(f'{REEL}/reels/{name}-v[0-9]*')); vers = [v for v in vers if not v.endswith('-nomusic')]
 N = len(vers) + (0 if redo and vers else 1)
 if N > 3: (warns if force else errs).append(f'this would be version {N}. The 3-version rule says stop: gather ALL of Connor\'s notes at once, or pass --force if he asked for it')
-for w in warns: print('WARN ', w)
+for w in warns: print('WARN ', w); emit('rules', 'warn', w)
 if errs:
     for e in errs: print('ERROR', e)
+    emit('rules', 'error', f'Not built: {len(errs)} problem(s) to fix first')
     sys.exit('Not built: fix the errors above.')
 # --- build ---------------------------------------------------------------
 proj = f'{REEL}/reels/{name}-v{N}'
@@ -114,4 +120,9 @@ json.dump({"name": f"{name}-v{N}", "private": True, "type": "module"}, open(f'{p
 json.dump({"id": f"{name}-v{N}", "name": f"{name}-v{N}"}, open(f'{proj}/meta.json', 'w'))
 json.dump(E, open(f'{proj}/edit.json', 'w'), indent=1)
 json.dump({"starts": starts, "total": TOTAL, "music_start": (ms if m else None)}, open(f'{proj}/cuts.json', 'w'))
+emit('rules', 'ok', f'{fmt.title()} is {TOTAL:.0f}s, inside the {LIM[0]}-{LIM[1]}s range' if LIM[0] <= TOTAL <= LIM[1] else f'{fmt.title()} is {TOTAL:.0f}s')
+emit('rules', 'ok', f'Version {N} of 3' + (' (rebuilt, does not count)' if redo else ''))
+emit('rules', 'plan', f'Timeline built: {len(E["clips"])} clips, {TOTAL:.1f}s', name=f'{name}-v{N}', format=fmt, W=W, H=H, total=TOTAL, version=N, hook=E.get('hook', ''),
+     clips=[dict(src=c['src'], i=c['in'], o=c['out'], start=starts[k], dur=round(c['out']-c['in'], 2), audio=c.get('audio', True), grade=c.get('grade', 'river')) for k, c in enumerate(E['clips'])],
+     music=(dict(start=ms, dur=round(TOTAL-ms, 2), file=os.path.basename(m['file'])) if m else None), fade=(None if fmt == 'moment' else fs))
 print(f'BUILT {proj}  ({TOTAL:.1f}s, version {N})')

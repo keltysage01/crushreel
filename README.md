@@ -22,6 +22,12 @@ Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 
 ---
 
+## CrushReel Studio (watch the robots edit)
+
+When you run `/crushreel`, a page opens in your browser at `http://127.0.0.1:4747`. It shows the work live: clips landing in the media bin, the transcript lines turning green (kept) or crossed out (cut), the timeline building itself with a check at every cut, render progress, and the finished reel in the viewer. **Replay session** plays the whole edit again. It only runs on your Mac.
+
+Files: `studio/index.html` (the page), `studio/server.py` (the local server), `scripts/ev.py` (each script writes its steps to `~/reel-machine/.studio/events.jsonl`), `scripts/say.sh` (the AI narrates its choices), `scripts/studio.sh` (opens it).
+
 ## Install (one time, about 30 minutes)
 
 **1. Homebrew.** Paste this in the **Terminal app** (it asks for your Mac password, and nothing shows as you type):
