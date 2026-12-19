@@ -3,9 +3,24 @@
 # Run it in the Terminal app:  bash ~/reel-machine/crushreel/install.sh
 # Safe to run again: it skips anything already installed.
 set -u
-KIT="$(cd "$(dirname "$0")" && pwd)"; REEL="$HOME/reel-machine"
+KIT="$(cd "$(dirname "$0")" && pwd -P)"; REEL="$HOME/reel-machine"
 say(){ printf "\n\033[1m== %s\033[0m\n" "$1"; }
 ask(){ read -r -p "$1 [y/n] " a; [ "$a" = y ] || [ "$a" = Y ]; }
+
+# Downloaded as a ZIP (or AirDropped) and run from Downloads? Move the kit to its real home first,
+# so the commands keep working after Downloads is cleaned out.
+mkdir -p "$REEL"; HOME_KIT="$(cd "$REEL" && pwd -P)/crushreel"
+if [ "$KIT" != "$HOME_KIT" ]; then
+  echo "Moving crushreel into $HOME_KIT ..."
+  mkdir -p "$REEL"
+  if [ -d "$HOME_KIT" ]; then
+    [ -f "$HOME_KIT/music/the-long-road.mp3" ] && [ ! -f "$KIT/music/the-long-road.mp3" ] && mkdir -p "$KIT/music" && cp "$HOME_KIT/music/the-long-road.mp3" "$KIT/music/"
+    [ -f "$HOME_KIT/rules.md" ] && cp "$HOME_KIT/rules.md" "$KIT/rules.md"   # keep Connor's saved notes
+    rm -rf "$HOME_KIT.old"; mv "$HOME_KIT" "$HOME_KIT.old"
+  fi
+  cp -R "$KIT" "$HOME_KIT"
+  exec bash "$HOME_KIT/install.sh"
+fi
 
 say "1/8 Homebrew"
 if [ ! -x /opt/homebrew/bin/brew ]; then
@@ -40,14 +55,20 @@ mkdir -p "$REEL"/{models,clips,work,captions,reels,out,hooks}
 [ -f "$REEL/models/ggml-small.en.bin" ] || curl -L -o "$REEL/models/ggml-small.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
 
 say "5/8 HyperFrames (renders the videos)"
-if command -v claude >/dev/null; then
+# Installed as a normal command so it works for Codex AND Claude Code, with no download at render time.
+command -v hyperframes >/dev/null || npm install -g hyperframes || echo "WARN HyperFrames install failed: run  npm install -g hyperframes"
+if command -v claude >/dev/null; then   # Claude Code also gets the HyperFrames skills
   claude plugin marketplace add heygen-com/hyperframes 2>/dev/null; claude plugin install hyperframes@hyperframes 2>/dev/null || true
-else echo "Claude Code not found: crushreel will use 'npx hyperframes' instead (works with Codex)."; fi
+fi
 
 say "6/8 The /crushreel command"
-mkdir -p ~/.claude/skills ~/.codex/skills
-ln -sfn "$KIT" ~/.claude/skills/crushreel; ln -sfn "$KIT" ~/.codex/skills/crushreel
-echo "Claude Code: type /crushreel.  Codex: say 'use crushreel'."
+mkdir -p ~/.claude/skills ~/.codex/skills ~/.agents/skills
+ln -sfn "$KIT" ~/.claude/skills/crushreel; ln -sfn "$KIT" ~/.codex/skills/crushreel; ln -sfn "$KIT" ~/.agents/skills/crushreel
+# Starting either AI inside ~/reel-machine points it straight at crushreel, even if it misses the skill.
+NOTE="This folder is Connor's (@crushfishing) video workshop. For any reel, video, clip or footage request, follow $KIT/SKILL.md exactly (read $KIT/rules.md first). The scripts in $KIT/scripts do the exact work; run them, don't rewrite them."
+echo "$NOTE" > "$REEL/AGENTS.md"; echo "$NOTE" > "$REEL/CLAUDE.md"
+echo "Claude Code: cd ~/reel-machine, type claude, then /crushreel."
+echo "Codex:       cd ~/reel-machine, type codex, then say: make a reel from my new clips"
 
 say "7/8 Extra skills: Ghost Editor (talking videos), Claude Shorts (find best moments), FFmpeg skill"
 if ask "Install the extras?"; then

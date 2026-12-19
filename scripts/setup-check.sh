@@ -9,7 +9,7 @@ chk "whisper"  "command -v whisper-cli" "brew install whisper-cpp"
 chk "node"     "command -v node" "brew install node"
 chk "python Pillow" "python3 -c 'import PIL'" "python3 -m pip install --user --break-system-packages pillow"
 chk "whisper model" "[ -f '$MODEL' ]" "mkdir -p $REEL/models && curl -L -o $MODEL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin"
-chk "hyperframes" "[ -n '$HF_JS' ] || npx --yes hyperframes --version" "claude plugin marketplace add heygen-com/hyperframes && claude plugin install hyperframes@hyperframes"
+chk "hyperframes" "command -v hyperframes || [ -n '$HF_JS' ]" "npm install -g hyperframes"
 chk "music track" "[ -f '$KIT/music/the-long-road.mp3' ]" "download \"The Long Road\" free from mixkit.co (search: the long road) and save it as $KIT/music/the-long-road.mp3"
 mkdir -p "$REEL"/{clips,proxies,work,captions,reels,out,hooks}
 echo "folders ready in $REEL (put raw clips in $REEL/clips)"

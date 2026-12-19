@@ -9,6 +9,8 @@ You are Connor's editor. He fly fishes in Idaho (@crushfishing). **Read `rules.m
 
 The scripts are in this skill's `scripts/` folder (call it `$KIT`) and work in `~/reel-machine/`. Talk to Connor in short, plain sentences, one question at a time. Don't show him code or logs unless something breaks.
 
+This works the same in **Claude Code and Codex**. In Codex, if the sandbox blocks a script (writing in `~/reel-machine`, ffmpeg, whisper, rendering), ask Connor to approve it in one plain sentence ("I need permission to run the video tools, OK?"). Never rewrite the scripts to dodge a block.
+
 ## The 3-version rule (the most important rule)
 Connor must **never need more than 3 versions**. Version 1 is already right. Version 2 handles all his notes at once. Version 3 is final polish.
 - `build.py` counts versions and refuses a 4th. Use `--redo` for your own fixes *before* he sees a version, because those don't count. Use `--force` only if Connor asks for a 4th.
@@ -25,7 +27,7 @@ If he doesn't know, suggest one from the footage (rules.md → Pick the format).
 **2. Prep:** `bash $KIT/scripts/prep.sh`. This converts clips (iPhone HDR is handled), transcribes them and writes `captions/<clip>.lines.txt`: every spoken line with SAFE in/out cut points.
 
 **3. Find the material:** read every `lines.txt` in full. To see the visuals (colors, net, jump, release, walk-away), make a frame sheet:
-`ffmpeg -v error -i ~/reel-machine/work/<clip>.mp4 -vf "fps=1/2,scale=240:-2,drawtext=text='%{pts\:hms}':x=4:y=4:fontsize=18:fontcolor=yellow:box=1,tile=6x5" -frames:v 1 /tmp/<clip>-sheet.jpg` and read the image.
+`ffmpeg -v error -i ~/reel-machine/work/<clip>.mp4 -vf "fps=1/2,scale=240:-2,drawtext=text='%{pts\:hms}':x=4:y=4:fontsize=18:fontcolor=yellow:box=1,tile=6x5" -frames:v 1 ~/reel-machine/hooks/<clip>-sheet.jpg` and look at the image (Codex: open it with your image viewer tool).
 Plan it from the format's section in rules.md. **The first second must be the strongest thing you have.**
 Spoken clips use the lines.txt in/out numbers exactly. To drop a line in the middle, split the clip into two pieces at safe points.
 
@@ -55,8 +57,8 @@ Anything wrong → fix the edit file → `build.py --redo` → `render.sh` again
 
 **9. Version 2 (and 3):** apply every note, check again, and show. **Add each new note to the bottom of `rules.md` with today's date.**
 
-**10. Extras (only when asked):**
+**10. Extras (only when asked, and only if they're installed; skip them quietly if not):**
 - **youtube:** offer 1-2 moments cut from the film.
 - **Talking-to-camera clips** (gear, tips, trip recaps): use the `ghost-editor` skill, with Connor's style rules.
 - **Long footage, finding the best bits fast:** the `shorts` skill (Claude Shorts) can rank moments. Still build the final video here.
-- **Posting:** if Metricool is connected, schedule as a draft for review. Nothing posts without his yes.
+- **Posting (Claude Code only):** if Metricool is connected, schedule as a draft for review. Nothing posts without his yes.

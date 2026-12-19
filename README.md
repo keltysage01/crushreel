@@ -9,9 +9,9 @@ Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 ## How to use it (once it's set up)
 
 1. Put your raw clips in `~/reel-machine/clips/`.
-2. Open your terminal and start your AI:
-   - **Claude Code:** type `claude`, then `/crushreel`
-   - **Codex:** type `codex`, then say *"use crushreel to make a reel from my new clips"*
+2. Open the Terminal and start your AI **inside the workshop folder**:
+   - **Claude Code:** `cd ~/reel-machine && claude`, then type `/crushreel`
+   - **Codex:** `cd ~/reel-machine && codex`, then say *"make a reel from my new clips"*. If Codex asks permission to run the video tools, say yes.
 3. Answer its one question: a **moment** (8-25 s), a **story** (about a minute) or a **YouTube** film, plus any lines to keep or drop.
 4. It shows you the story plan and **3 hook options** in one image. Pick one.
 5. You get **version 1** as 3 files in `~/reel-machine/out/`:
@@ -29,12 +29,11 @@ Everything runs on your Mac. Nothing gets uploaded unless you ask it to post.
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 ```
 
-**2. Everything else, with one script:**
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)"
-git clone https://github.com/keltysage01/crushreel ~/reel-machine/crushreel
-bash ~/reel-machine/crushreel/install.sh
-```
+**2. Get crushreel.** No GitHub account needed. Pick one:
+- **Download:** on [the crushreel page](https://github.com/keltysage01/crushreel), click the green **Code** button → **Download ZIP**, then double-click the ZIP in Downloads to unzip it. (A folder someone AirDrops or emails you works the same way.)
+- **Or with git:** `git clone https://github.com/keltysage01/crushreel ~/reel-machine/crushreel`
+
+**3. Run the installer.** In the Terminal, type `bash ` (with a space), drag `install.sh` from the crushreel folder into the Terminal window, and press Enter. It moves itself into `~/reel-machine/crushreel`, so you can delete the download afterwards.
 
 It installs and connects, in order:
 | # | What | Why |
@@ -43,17 +42,17 @@ It installs and connects, in order:
 | 2 | ffmpeg, whisper-cpp, node, aubio, yt-dlp, jq | video, speech-to-text, beat finding, downloading reference reels |
 | 3 | Python packages (Pillow, OpenCV, Gemini, Whisper) | hook images and Ghost Editor |
 | 4 | The Whisper model (466 MB) | transcribes the clips on your Mac |
-| 5 | HyperFrames | renders the videos |
-| 6 | The `/crushreel` command | for Claude Code and Codex |
+| 5 | HyperFrames | renders the videos (a normal command, so Codex and Claude Code both use it) |
+| 6 | The `/crushreel` command | for Claude Code and Codex, plus a note in `~/reel-machine` that points either AI to it |
 | 7 | *Optional:* Ghost Editor, Claude Shorts, FFmpeg skill | talking videos, finding the best moments, extra video tools |
 | 8 | *Optional:* Metricool | schedule posts to YouTube, Instagram and TikTok |
 
 **It asks before** two things: building the caption-ready ffmpeg (it trusts a community Homebrew add-on and takes 20-40 minutes), and installing the extras.
 
-**3. Things only you can do:**
+**4. Things only you can do:**
 - **Music:** download "The Long Road" free from [mixkit.co](https://mixkit.co) and save it as `~/reel-machine/crushreel/music/the-long-road.mp3`. Its license doesn't allow sharing the file, so it isn't in this repo.
 - **Gemini key** (optional, for Ghost Editor): get a free one at https://aistudio.google.com/apikey, copy it, then **type** (don't paste): `bash ~/reel-machine/crushreel/scripts/save-gemini-key.sh`. Never paste the key into the AI chat.
-- **Metricool** (optional): make an account, connect YouTube, Instagram and TikTok, then in Claude Code type `/mcp`, pick metricool and sign in.
+- **Metricool** (optional, Claude Code only): make an account, connect YouTube, Instagram and TikTok, then in Claude Code type `/mcp`, pick metricool and sign in.
 
 Then open a **new** Terminal window and run `bash ~/reel-machine/crushreel/scripts/setup-check.sh`. Everything should say OK.
 
