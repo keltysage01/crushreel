@@ -4,14 +4,54 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CrushReel Studio</title>
+<!--
+  ============================================================================
+  CRUSHREEL STUDIO: HOW TO CHANGE THIS PAGE
+  ----------------------------------------------------------------------------
+  Easiest: ask your AI in plain words, e.g. "in the studio, make the robot
+  feed wider", "rename Story bot to Captain", "make it a light theme".
+  By hand: everything you'd want to change is in SETTINGS below (colors,
+  robot names, labels, panel sizes). Save the file and refresh the browser.
+  The page is split into labeled sections: STYLE, LAYOUT, then the script
+  parts (ROBOT FEED, MEDIA BIN, TRANSCRIPT, TIMELINE, VOICE NOTES, LIVE).
+  Nothing here can break a video: the studio only shows the work and
+  collects notes.
+  ============================================================================
+-->
+<script>
+const SETTINGS = {
+  title: 'CRUSH<b>REEL</b> STUDIO',
+  // colors (any CSS color)
+  theme: { bg:'#0c0e11', panel:'#14171c', panel2:'#1a1e24', line:'#262b33', text:'#e7eaee', dim:'#8b939e', faint:'#555d68',
+           warn:'#ffc247', err:'#ff5a5f', note:'#ffd23f' },
+  // panel sizes in pixels
+  layout: { binWidth:300, feedWidth:400, timelineHeight:250, robotBarHeight:70 },
+  // the robots: name, color, what they say while waiting
+  robots: {
+    prep:   { name:'Prep bot',   color:'#4da3ff', idle:'Waiting for clips' },
+    story:  { name:'Story bot',  color:'#ff8a3d', idle:'Waiting to read the footage' },
+    rules:  { name:'Rules bot',  color:'#3ddc97', idle:"Holding Connor's rules" },
+    render: { name:'Render bot', color:'#b17dff', idle:'Waiting for a timeline' },
+    qa:     { name:'QA bot',     color:'#2ed3c6', idle:'Waiting for a finished reel' },
+    connor: { name:'Connor',     color:'#ffd23f', idle:'' },   // your own notes in the feed
+  },
+  // words on the page
+  labels: { bin:'Media bin', transcript:'Transcript', viewer:'Viewer', feed:'Robot feed', timeline:'Timeline', notes:'Your notes',
+            send:'Make the next version', mic:'Talk', micOn:'Listening… click to stop', notePlaceholder:'Say or type a change, e.g. "start the music later"',
+            pinHint:'Click the timeline to point at a moment', waiting:'Waiting for the robots' },
+  maxVersions: 3,
+  typingSpeed: 18,   // ms per step when robot messages type out (lower = faster)
+};
+</script>
 <style>
+/* ===== STYLE (colors come from SETTINGS.theme) ===== */
 :root{
   --bg:#0c0e11; --panel:#14171c; --panel2:#1a1e24; --line:#262b33; --text:#e7eaee; --dim:#8b939e; --faint:#555d68;
   --prep:#4da3ff; --story:#ff8a3d; --rules:#3ddc97; --render:#b17dff; --qa:#2ed3c6; --warn:#ffc247; --err:#ff5a5f;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden}
-.app{display:grid;grid-template-rows:46px 70px 1fr 250px;height:100vh}
+.app{display:grid;grid-template-rows:46px var(--robotBar,70px) 1fr var(--timelineH,250px);height:100vh}
 /* top bar */
 .top{display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 .logo{font-weight:800;letter-spacing:.14em;font-size:13px}
@@ -41,7 +81,7 @@ button:hover{border-color:var(--faint)}
 .bot.active .eye{animation:blink 2.4s infinite}
 .bot.active .ant{animation:pulse 1s infinite}
 /* main */
-.main{display:grid;grid-template-columns:300px 1fr 400px;min-height:0}
+.main{display:grid;grid-template-columns:var(--binW,300px) 1fr var(--feedW,400px);min-height:0}
 .panel{background:var(--panel);display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line)}
 .ph{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line)}
 .ph .n{margin-left:auto;font-weight:600;color:var(--faint)}
@@ -92,6 +132,27 @@ button:hover{border-color:var(--faint)}
 .cursor{display:inline-block;width:6px;height:13px;background:currentColor;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
 .bar{height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--render);transition:width .4s}
+/* voice notes */
+.notes{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--panel2)}
+.notes .row{display:flex;gap:6px;align-items:center}
+.pin{font:600 11px ui-monospace,Menlo,monospace;padding:3px 8px;border-radius:12px;border:1px dashed var(--faint);color:var(--dim);white-space:nowrap;cursor:pointer}
+.pin.on{border:1px solid var(--note);color:#111;background:var(--note)}
+.notes textarea{flex:1;resize:none;height:44px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.notes textarea:focus{outline:none;border-color:var(--note)}
+.mic{display:flex;align-items:center;gap:6px;font-weight:700}
+.mic.on{background:var(--err);border-color:var(--err);color:#fff;animation:pulse 1.2s infinite}
+.nlist{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto}
+.nitem{display:flex;gap:6px;align-items:flex-start;font-size:12px;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--note);border-radius:5px;padding:5px 7px;animation:slide .3s}
+.nitem b{font:600 11px ui-monospace,Menlo,monospace;color:var(--note);white-space:nowrap}
+.nitem span{flex:1}
+.nitem button{padding:0 6px;border:none;background:none;color:var(--faint)}
+.send{background:var(--note);color:#111;border:none;font-weight:800;padding:8px}
+.send:disabled{opacity:.35;cursor:default}
+.nmeta{font-size:11px;color:var(--faint)}
+.nmk{position:absolute;top:22px;bottom:0;width:0;z-index:5}
+.nmk::before{content:"";position:absolute;top:0;bottom:0;left:-1px;border-left:2px solid var(--note)}
+.nmk span{position:absolute;top:-1px;left:-8px;width:16px;height:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--note)}
+.ev.connor .msg{background:rgba(255,210,63,.08);border:1px solid rgba(255,210,63,.3);padding:6px 9px;border-radius:9px 2px 9px 9px}
 /* timeline */
 .tline{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .tracks{position:relative;flex:1;overflow:hidden;cursor:pointer}
@@ -164,6 +225,13 @@ button:hover{border-color:var(--faint)}
     <div class="panel feed">
       <div class="ph">Robot feed <span class="n" id="nev">0 steps</span></div>
       <div class="events" id="events"></div>
+      <div class="notes" id="notes">
+        <div class="ph" style="padding:0;border:none"><span id="lbl-notes">Your notes</span><span class="n" id="nver"></span></div>
+        <div class="nlist" id="nlist"></div>
+        <div class="row"><span class="pin" id="pin" title="Click the timeline to point at a moment. Click here to clear.">📍 whole video</span><span class="nmeta" id="pinhint"></span></div>
+        <div class="row"><textarea id="ntext"></textarea></div>
+        <div class="row"><button class="mic" id="mic">🎙 Talk</button><button id="addnote">Add note</button><div class="grow"></div><button class="send" id="send" disabled>Make the next version →</button></div>
+      </div>
     </div>
   </div>
   <div class="tline">
@@ -175,13 +243,19 @@ button:hover{border-color:var(--faint)}
   </div>
 </div>
 <script>
-const BOTS = {
-  prep:   {name:'Prep bot',   c:'var(--prep)',   hex:'#4da3ff', idle:'Waiting for clips'},
-  story:  {name:'Story bot',  c:'var(--story)',  hex:'#ff8a3d', idle:'Waiting to read the footage'},
-  rules:  {name:'Rules bot',  c:'var(--rules)',  hex:'#3ddc97', idle:"Holding Connor's rules"},
-  render: {name:'Render bot', c:'var(--render)', hex:'#b17dff', idle:'Waiting for a timeline'},
-  qa:     {name:'QA bot',     c:'var(--qa)',     hex:'#2ed3c6', idle:'Waiting for a finished reel'},
-};
+// ===== APPLY SETTINGS =====
+const BOTS = Object.fromEntries(Object.entries(SETTINGS.robots).map(([k, r]) => [k, {name:r.name, c:r.color, hex:r.color, idle:r.idle}]));
+(() => { const R = document.documentElement.style, T = SETTINGS.theme, L = SETTINGS.layout;
+  Object.entries(T).forEach(([k, v]) => R.setProperty('--' + k, v));
+  Object.entries(SETTINGS.robots).forEach(([k, r]) => R.setProperty('--' + k, r.color));
+  R.setProperty('--binW', L.binWidth + 'px'); R.setProperty('--feedW', L.feedWidth + 'px'); R.setProperty('--timelineH', L.timelineHeight + 'px'); R.setProperty('--robotBar', L.robotBarHeight + 'px');
+  document.querySelector('.logo').innerHTML = SETTINGS.title;
+  const lab = SETTINGS.labels, ph = document.querySelectorAll('.ph');
+  [lab.bin, lab.transcript, lab.feed, null, lab.timeline].forEach((t, k) => { if (t && ph[k] && ph[k].firstChild) ph[k].firstChild.textContent = t + ' '; });
+  document.getElementById('lbl-notes').textContent = lab.notes; document.getElementById('ntext').placeholder = lab.notePlaceholder;
+  document.getElementById('send').textContent = lab.send + ' →'; document.getElementById('pinhint').textContent = lab.pinHint;
+  document.getElementById('empty').querySelector('b').textContent = lab.waiting; document.getElementById('vers').innerHTML = 'Version ' + '<i></i>'.repeat(SETTINGS.maxVersions);
+})();
 const $ = id => document.getElementById(id);
 const robotSVG = hex => `<svg viewBox="0 0 34 34"><line class="ant" x1="17" y1="2" x2="17" y2="8" stroke="${hex}" stroke-width="2"/><circle class="ant" cx="17" cy="3" r="2.4" fill="${hex}"/>
   <rect x="5" y="8" width="24" height="20" rx="6" fill="${hex}" opacity=".18" stroke="${hex}" stroke-width="1.6"/>
@@ -193,7 +267,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 let S; // state
 function reset(){
   S = {clips:{}, lines:{}, plan:null, cutChecks:[], qaCuts:[], t0:null, last:null, done:false, rendering:false, count:0, botCount:{}, activeUntil:{}, final:null};
-  $('robots').innerHTML = Object.entries(BOTS).map(([k,b]) => `<div class="bot" id="bot-${k}" style="--c:${b.c}">${robotSVG(b.hex)}<div style="min-width:0"><div class="nm">${b.name}</div><div class="task" id="task-${k}">${b.idle}</div></div><div class="cnt" id="cnt-${k}"></div></div>`).join('');
+  $('robots').innerHTML = Object.entries(BOTS).filter(([k]) => k !== 'connor').map(([k,b]) => `<div class="bot" id="bot-${k}" style="--c:${b.c}">${robotSVG(b.hex)}<div style="min-width:0"><div class="nm">${b.name}</div><div class="task" id="task-${k}">${b.idle}</div></div><div class="cnt" id="cnt-${k}"></div></div>`).join('');
   ['bin','trans','events'].forEach(id => $(id).innerHTML = '');
   $('tracks').querySelectorAll('.track,.mk').forEach(e => e.remove());
   $('pname').textContent = 'waiting for clips'; $('pfmt').textContent = 'no format yet'; $('tinfo').textContent = 'empty';
@@ -214,7 +288,7 @@ function botActive(who, task){
   S.botCount[who] = (S.botCount[who]||0) + 1; $('cnt-'+who).textContent = S.botCount[who];
 }
 
-// ---------- feed ----------
+// ===== ROBOT FEED =====
 function addFeed(e, animate){
   const b = BOTS[e.who] || BOTS.story; S.count++; $('nev').textContent = S.count + ' steps';
   const icon = {ok:'<span class="ok">✓</span> ', warn:'<span class="wn">!</span> ', error:'<span class="er">✕</span> '}[e.kind] || '';
@@ -227,7 +301,7 @@ function addFeed(e, animate){
   else if (animate && full.length) {
     let i = 0; const step = Math.max(1, Math.round(full.length / 40));
     txt.innerHTML = '<span class="cursor"></span>';
-    const tick = () => { i = Math.min(full.length, i + step); txt.innerHTML = esc(full.slice(0, i)) + (i < full.length ? '<span class="cursor"></span>' : ''); box.scrollTop = box.scrollHeight; if (i < full.length) setTimeout(tick, 18); };
+    const tick = () => { i = Math.min(full.length, i + step); txt.innerHTML = esc(full.slice(0, i)) + (i < full.length ? '<span class="cursor"></span>' : ''); box.scrollTop = box.scrollHeight; if (i < full.length) setTimeout(tick, SETTINGS.typingSpeed); };
     tick();
   } else txt.textContent = full;
   box.scrollTop = box.scrollHeight;
@@ -235,7 +309,7 @@ function addFeed(e, animate){
 }
 let progRow = null;
 
-// ---------- media bin + transcript ----------
+// ===== MEDIA BIN + TRANSCRIPT =====
 function upsertClip(d){
   let c = S.clips[d.clip];
   if (!c) {
@@ -282,7 +356,7 @@ function markLines(animate){
     animate ? setTimeout(f, 40 * k) : f(); });
 }
 
-// ---------- timeline ----------
+// ===== TIMELINE =====
 const TR = {hook:{y:26,h:26,l:'Hook'}, video:{y:54,h:66,l:'Video'}, voice:{y:122,h:32,l:'Voices'}, music:{y:156,h:30,l:'Music'}};
 let scale = 10, total = 70;
 function laneW(){ return $('tracks').clientWidth - 92 - 14; }
@@ -337,10 +411,10 @@ function marker(t, c, sym, delay, animate){
 }
 function movePlayhead(t){ $('playhead').style.left = (92 + Math.min(t, total) * scale) + 'px'; }
 function showHook(){ const P = S.plan; if (!P || !P.hook) return; $('hookpv').innerHTML = P.hook.split('/').map(x => `<span>${esc(x.trim())}</span>`).join(''); }
-$('tracks').addEventListener('click', e => { if (!S.final) return; const r = $('tracks').getBoundingClientRect(); const t = (e.clientX - r.left - 92) / scale; if (t >= 0) $('vid').currentTime = Math.min(t, total); });
+$('tracks').addEventListener('click', e => { const r = $('tracks').getBoundingClientRect(); const t = (e.clientX - r.left - 92) / scale; if (t < 0 || t > total) return; setPin(t); if (S.final) $('vid').currentTime = t; });
 $('vid').addEventListener('timeupdate', () => { if (S.final && !S.rendering) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
 $('playbtn').onclick = () => { const v = $('vid'); v.muted = false; v.currentTime = 0; v.play(); $('playbtn').classList.remove('on'); };
-window.addEventListener('resize', () => { if (S.plan) buildTimeline(false); else drawRuler(total); });
+window.addEventListener('resize', () => { if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); });
 
 // ---------- apply one event ----------
 function apply(e, animate){
@@ -369,7 +443,7 @@ function apply(e, animate){
     S.plan = d; $('pname').textContent = d.name; $('pfmt').textContent = d.format;
     document.querySelectorAll('#vers i').forEach((i, k) => i.className = k < d.version ? 'on' : '');
     $('frame').classList.toggle('wide', d.W > d.H);
-    Promise.all(d.clips.map(c => loadLines(c.src))).then(() => { buildTimeline(animate); showHook(); });
+    Promise.all(d.clips.map(c => loadLines(c.src))).then(() => { buildTimeline(animate); showHook(); drawNotes(); });
   }
   if (e.who === 'render' && e.kind === 'status' && d.cut != null && S.plan) {
     const b = document.querySelectorAll('#lane-video .blk')[d.cut]; if (b) { b.style.boxShadow = '0 0 0 2px var(--render), 0 0 16px var(--render)'; setTimeout(() => b.style.boxShadow = '', 1200); }
@@ -383,7 +457,62 @@ function apply(e, animate){
   if (e.who === 'qa' && d.done) { S.done = true; setLive('done'); document.querySelectorAll('.bot').forEach(x => x.classList.remove('active')); }
 }
 
-// ---------- live stream + replay ----------
+// ===== VOICE NOTES =====
+// Connor talks (or types) notes. Each note can point at a moment (click the timeline).
+// "Make the next version" sends them all at once to the AI waiting in the terminal (scripts/wait-notes.sh).
+const TOKEN = '__TOKEN__';
+let notes = [], pinAt = null;
+function where(t){ // reel time -> which clip and where in the raw footage
+  const P = S.plan; if (!P || t == null) return {};
+  const k = P.clips.findIndex(c => t >= c.start && t < c.start + c.dur); if (k < 0) return {};
+  const c = P.clips[k]; return {clip:k + 1, src:c.src, src_at:+(c.i + t - c.start).toFixed(2)};
+}
+function setPin(t){
+  pinAt = t; const p = $('pin');
+  if (t == null) { p.textContent = '📍 whole video'; p.classList.remove('on'); }
+  else { const w = where(t); p.textContent = `📍 ${fmtT(t)}` + (w.clip ? ` · clip ${w.clip}` : ''); p.classList.add('on'); }
+  document.querySelectorAll('.nmk.pending').forEach(x => x.remove());
+  if (t != null) { const m = document.createElement('div'); m.className = 'nmk pending'; m.style.left = (92 + t*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); }
+}
+$('pin').onclick = () => setPin(null);
+function drawNotes(){
+  $('nlist').innerHTML = notes.map((n, k) => `<div class="nitem"><b>${n.at != null ? fmtT(n.at) : 'all'}</b><span>${esc(n.text)}</span><button data-k="${k}" title="Remove">✕</button></div>`).join('');
+  $('nlist').querySelectorAll('button').forEach(b => b.onclick = () => { notes.splice(+b.dataset.k, 1); drawNotes(); });
+  $('tracks').querySelectorAll('.nmk:not(.pending)').forEach(x => x.remove());
+  notes.forEach(n => { if (n.at == null) return; const m = document.createElement('div'); m.className = 'nmk'; m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
+  const v = S.plan ? S.plan.version : 0;
+  $('send').disabled = !notes.length || !S.plan; $('nver').textContent = S.plan ? `next: version ${v + 1} of ${SETTINGS.maxVersions}` : '';
+  if (S.plan && v >= SETTINGS.maxVersions) $('nver').textContent = `version ${v} was the last one`;
+}
+function addNote(){
+  const text = $('ntext').value.trim(); if (!text) return;
+  notes.push({text, at: pinAt == null ? null : +pinAt.toFixed(2), ...where(pinAt)}); $('ntext').value = ''; setPin(null); drawNotes();
+}
+$('addnote').onclick = addNote;
+$('ntext').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote(); } });
+// mic: Chrome's built-in speech to text (Mac dictation, Fn Fn, also works in the box)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, base = '';
+$('mic').textContent = '🎙 ' + SETTINGS.labels.mic;
+if (!SR) { $('mic').title = 'This browser has no speech to text: use Chrome, or Mac dictation (press Fn twice)'; }
+$('mic').onclick = () => {
+  if (!SR) { $('ntext').focus(); $('ntext').placeholder = 'No mic in this browser: press Fn twice for Mac dictation, or type'; return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true; base = $('ntext').value ? $('ntext').value.trim() + ' ' : '';
+  rec.onresult = ev => { let fin = '', tmp = ''; for (const r of ev.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript)); $('ntext').value = base + fin + tmp; };
+  rec.onend = () => { rec = null; $('mic').classList.remove('on'); $('mic').textContent = '🎙 ' + SETTINGS.labels.mic; if ($('ntext').value.trim()) addNote(); };
+  rec.onerror = ev => { $('ntext').placeholder = 'Mic problem (' + ev.error + '). Allow the mic for this page, or type.'; };
+  rec.start(); $('mic').classList.add('on'); $('mic').textContent = '⏺ ' + SETTINGS.labels.micOn;
+};
+$('send').onclick = async () => {
+  if (!notes.length) return; $('send').disabled = true;
+  try {
+    const r = await fetch('/api/notes', {method:'POST', headers:{'Content-Type':'application/json', 'X-Studio-Token':TOKEN}, body:JSON.stringify({project:S.plan && S.plan.name, notes})});
+    if (!r.ok) throw new Error(await r.text());
+    notes = []; drawNotes(); $('nver').textContent = 'Sent. Story bot is on it.';
+  } catch (err) { $('nver').textContent = 'Could not send. Is /crushreel still running?'; $('send').disabled = false; }
+};
+
+// ===== LIVE (stream from the robots) + REPLAY =====
 let all = [], replaying = false, es;
 function connect(){
   es = new EventSource('/api/events');

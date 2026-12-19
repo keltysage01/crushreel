@@ -1,6 +1,6 @@
 """CrushReel Studio server: shows the robots' live work in the browser.
 Runs only on this Mac (127.0.0.1). Usage: server.py [port]"""
-import json, os, re, sys, time, mimetypes
+import json, os, re, sys, time, mimetypes, secrets
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -8,6 +8,9 @@ REEL = os.path.realpath(os.environ.get('REEL_HOME', os.path.expanduser('~/reel-m
 HERE = os.path.dirname(os.path.abspath(__file__))
 EVENTS = f'{REEL}/.studio/events.jsonl'
 MEDIA_DIRS = ('work', 'out', 'hooks')
+NOTES = f'{REEL}/.studio/notes'
+TOKEN = secrets.token_hex(16)  # only the studio page knows this, so other websites can't send notes
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts')); from ev import emit
 
 
 def lines_for(clip):
@@ -32,12 +35,33 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path in ('/', '/index.html'):
-            return self.send(200, open(f'{HERE}/index.html', 'rb').read(), 'text/html; charset=utf-8')
+            return self.send(200, open(f'{HERE}/index.html', 'rb').read().replace(b'__TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
         if u.path == '/api/ping': return self.send(200, '{"ok":true}')
         if u.path == '/api/lines': return self.send(200, json.dumps(lines_for(q.get('clip', [''])[0])))
         if u.path == '/api/events': return self.stream()
         if u.path.startswith('/media/'): return self.media(unquote(u.path[7:]))
         self.send(404, '{"error":"not found"}')
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        ok_origin = self.headers.get('Origin') in (None, f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}')
+        if u.path != '/api/notes' or self.headers.get('X-Studio-Token') != TOKEN or not ok_origin:
+            return self.send(403, '{"error":"forbidden"}')
+        try:
+            n = int(self.headers.get('Content-Length', 0))
+            if n > 100000: return self.send(413, '{"error":"too big"}')
+            d = json.loads(self.rfile.read(n))
+            notes = [{'text': str(x.get('text', ''))[:2000].strip(), 'at': x.get('at'), 'clip': x.get('clip'), 'src': str(x.get('src') or '')[:80], 'src_at': x.get('src_at')}
+                     for x in d.get('notes', [])[:50] if str(x.get('text', '')).strip()]
+        except Exception:
+            return self.send(400, '{"error":"bad notes"}')
+        if not notes: return self.send(400, '{"error":"no notes"}')
+        os.makedirs(NOTES, exist_ok=True)
+        tmp = f'{NOTES}/.pending.tmp'
+        json.dump({'project': d.get('project'), 'notes': notes, 'sent': time.time()}, open(tmp, 'w'), indent=1)
+        os.replace(tmp, f'{NOTES}/pending.json')
+        emit('connor', 'notes', f'Sent {len(notes)} note' + ('s' if len(notes) > 1 else '') + ' for the next version', notes=notes)
+        self.send(200, json.dumps({'ok': True, 'count': len(notes)}))
 
     def stream(self):
         self.send_response(200)

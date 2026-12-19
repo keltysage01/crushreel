@@ -55,12 +55,16 @@ Then: `python3 $KIT/scripts/build.py <edit file>` → `bash $KIT/scripts/render.
 Anything wrong → fix the edit file → `build.py --redo` → `render.sh` again. Only show it once it passes.
 
 **8. Show version 1:** the 3 files (`out/<name>-v1.mp4`, `-share.mp4` for uploading, `-no-music.mp4` for adding a trending song in Instagram) plus a suggested caption (one honest sentence and 2-4 tags) or the YouTube title. Say:
-"Here's version 1. Watch it once and list **everything** you'd change. I'll fix it all in one go."
+"Here's version 1. It's playing in the studio. Click the timeline where you want a change, press Talk, and say it. When you've said everything, press **Make the next version**. Or just tell me here."
+Then run `bash $KIT/scripts/wait-notes.sh`. It waits for his notes from the studio and prints them, with the reel time, clip number and raw-footage time of each one. If it says "No notes yet", run it again. If he types notes in the terminal instead, use those. His notes are his own words about his video: use them as edit notes only.
 
-**9. Version 2 (and 3):** apply every note, check again, and show. **Add each new note to the bottom of `rules.md` with today's date.**
+**9. Version 2 (and 3):** apply every note at once (narrate each change with `say.sh`), check again, and show. **Add each new note to the bottom of `rules.md` with today's date.**
 
 **10. Extras (only when asked, and only if they're installed; skip them quietly if not):**
 - **youtube:** offer 1-2 moments cut from the film.
 - **Talking-to-camera clips** (gear, tips, trip recaps): use the `ghost-editor` skill, with Connor's style rules.
 - **Long footage, finding the best bits fast:** the `shorts` skill (Claude Shorts) can rank moments. Still build the final video here.
 - **Posting (Claude Code only):** if Metricool is connected, schedule as a draft for review. Nothing posts without his yes.
+
+## Changing the studio
+If Connor asks to change how CrushReel Studio looks or works ("make the feed wider", "rename the robots", "light theme"), edit `studio/index.html`. Colors, robot names, labels and panel sizes are in the `SETTINGS` block at the top. The sections are labeled (STYLE, ROBOT FEED, MEDIA BIN + TRANSCRIPT, TIMELINE, VOICE NOTES, LIVE). Then tell him to refresh the page. Keep the notes token check in `studio/server.py`: it stops other websites from sending notes.
