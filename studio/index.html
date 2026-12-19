@@ -40,6 +40,11 @@ const SETTINGS = {
             send:'Make the next version', mic:'Talk', micOn:'Listening… click to stop', notePlaceholder:'Say or type a change, e.g. "start the music later"',
             pinHint:'Click the timeline to point at a moment', waiting:'Waiting for the robots' },
   maxVersions: 3,
+  // hands-free voice mode
+  voice: { speak:true,              // robots talk back out loud
+           speakWho:['story','qa'], // which robots talk
+           voiceName:'Samantha',    // any Mac voice (System Settings > Accessibility > Spoken Content)
+           rate:1.05 },
   typingSpeed: 18,   // ms per step when robot messages type out (lower = faster)
 };
 </script>
@@ -132,6 +137,17 @@ button:hover{border-color:var(--faint)}
 .cursor{display:inline-block;width:6px;height:13px;background:currentColor;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
 .bar{height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--render);transition:width .4s}
+/* hands-free voice mode */
+#vmode.on{background:var(--err);border-color:var(--err);color:#fff;font-weight:700}
+.hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:none;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(560px,90%)}
+.hud.on{display:flex}
+.hud .orb{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8f8f,var(--err));box-shadow:0 0 0 0 rgba(255,90,95,.6);animation:orb 1.6s infinite}
+.hud.speaking .orb{background:radial-gradient(circle at 35% 35%,#ffc59b,var(--story));animation:orb 0.8s infinite}
+.hud .said{background:rgba(0,0,0,.75);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--text);text-align:center;min-height:30px}
+.hud .said:empty{display:none}
+.toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:8;background:var(--note);color:#111;font-weight:800;padding:6px 14px;border-radius:20px;opacity:0;transition:opacity .25s}
+.toast.on{opacity:1}
+@keyframes orb{0%{box-shadow:0 0 0 0 rgba(255,90,95,.55)}100%{box-shadow:0 0 0 22px rgba(255,90,95,0)}}
 /* voice notes */
 .notes{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--panel2)}
 .notes .row{display:flex;gap:6px;align-items:center}
@@ -196,6 +212,7 @@ button:hover{border-color:var(--faint)}
     <span class="chip" id="pfmt">no format yet</span>
     <div class="vers" id="vers">Version <i></i><i></i><i></i></div>
     <div class="grow"></div>
+    <button id="vmode" title="Talk to the studio hands-free">🎙 Voice mode</button>
     <button id="replay" title="Watch this session again from the start">⟲ Replay session</button>
     <div class="live" id="live"><span class="dot"></span><span id="livet">IDLE</span></div>
     <div class="clock" id="clock">0:00</div>
@@ -221,6 +238,8 @@ button:hover{border-color:var(--faint)}
         <div class="overlay" id="overlay"><div class="scan" id="scan"></div><div class="sub" id="ovsub">Rendering</div><div class="big" id="ovpct">0%</div></div>
         <button class="playbtn" id="playbtn">▶ Play with sound</button>
       </div>
+      <div class="hud" id="hud"><div class="orb"></div><div class="said" id="said"></div></div>
+      <div class="toast" id="toast"></div>
     </div>
     <div class="panel feed">
       <div class="ph">Robot feed <span class="n" id="nev">0 steps</span></div>
@@ -340,7 +359,7 @@ function lineAt(clip, t){ return (S.lines[clip]||[]).find(l => t >= l.in - 0.3 &
 function lookAt(clip, at){
   document.querySelectorAll('.tl-line.look').forEach(x => x.classList.remove('look'));
   const l = lineAt(clip, at); if (l) { const el = $(`ln-${clip}-${l.id}`); if (el) { el.classList.add('look'); el.scrollIntoView({block:'center', behavior:'smooth'}); } }
-  if (S.final) return; const c = S.clips[clip]; if (!c || !c.video) return;
+  const c = S.clips[clip]; if (!c || !c.video) return; S.view = 'raw';
   const v = $('vid'); $('empty').style.display = 'none'; $('vlabel').textContent = `${clip} · ${fmtT(at)}`;
   if (!v.src.endsWith(c.video)) v.src = '/media/' + c.video;
   const go = () => { try { v.currentTime = at; v.play().catch(()=>{}); } catch(_){} };
@@ -409,10 +428,17 @@ function marker(t, c, sym, delay, animate){
   const m = document.createElement('div'); m.className = 'mk'; m.style.setProperty('--c', c); m.style.left = (92 + t*scale) + 'px'; m.innerHTML = `<span>${sym}</span>`;
   $('tracks').appendChild(m); animate ? setTimeout(() => m.classList.add('in'), delay) : m.classList.add('in');
 }
+function showFinal(t, play){ // put the finished reel in the viewer at time t
+  if (!S.final) return; const v = $('vid'); S.view = 'final'; $('empty').style.display = 'none';
+  $('vlabel').textContent = 'Finished · ' + S.final.split('/').pop();
+  if (!v.src.endsWith(S.final)) v.src = '/media/' + S.final;
+  const go = () => { v.currentTime = Math.max(0, Math.min(t, total - 0.05)); movePlayhead(v.currentTime); if (play) v.play().catch(()=>{}); };
+  v.readyState >= 1 ? go() : v.addEventListener('loadedmetadata', go, {once:true});
+}
 function movePlayhead(t){ $('playhead').style.left = (92 + Math.min(t, total) * scale) + 'px'; }
 function showHook(){ const P = S.plan; if (!P || !P.hook) return; $('hookpv').innerHTML = P.hook.split('/').map(x => `<span>${esc(x.trim())}</span>`).join(''); }
-$('tracks').addEventListener('click', e => { const r = $('tracks').getBoundingClientRect(); const t = (e.clientX - r.left - 92) / scale; if (t < 0 || t > total) return; setPin(t); if (S.final) $('vid').currentTime = t; });
-$('vid').addEventListener('timeupdate', () => { if (S.final && !S.rendering) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
+$('tracks').addEventListener('click', e => { const r = $('tracks').getBoundingClientRect(); const t = (e.clientX - r.left - 92) / scale; if (t < 0 || t > total) return; setPin(t); if (S.final) showFinal(t, false); });
+$('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
 $('playbtn').onclick = () => { const v = $('vid'); v.muted = false; v.currentTime = 0; v.play(); $('playbtn').classList.remove('on'); };
 window.addEventListener('resize', () => { if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); });
 
@@ -438,6 +464,8 @@ function apply(e, animate){
     if (e.kind === 'lines') loadLines(d.clip);
   }
   if (e.who === 'story' && d.clip != null && d.at != null) lookAt(d.clip, d.at);
+  if (e.who === 'story' && d.reel_at != null) { showFinal(d.reel_at, false); setPin(null); }
+  if (animate && !replaying) speak(e);
   if (e.who === 'rules' && d.cut != null) S.cutChecks.push(d);
   if (e.kind === 'plan') {
     S.plan = d; $('pname').textContent = d.name; $('pfmt').textContent = d.format;
@@ -450,7 +478,7 @@ function apply(e, animate){
   }
   if (e.who === 'qa' && e.kind === 'ok' && d.at != null) { S.qaCuts.push(d.at); if (S.plan) marker(d.at, 'var(--qa)', '✓', 0, animate); }
   if (e.kind === 'output' && d.video) { d.video = d.share || d.video;
-    S.rendering = false; $('overlay').classList.remove('on'); S.final = d.video;
+    S.rendering = false; $('overlay').classList.remove('on'); S.final = d.video; S.view = 'final';
     const v = $('vid'); $('empty').style.display = 'none'; v.src = '/media/' + d.video; v.controls = true; v.muted = true; v.loop = false;
     $('vlabel').textContent = 'Finished · ' + d.video.split('/').pop(); v.play().catch(()=>{}); $('playbtn').classList.add('on');
   }
@@ -511,6 +539,73 @@ $('send').onclick = async () => {
     notes = []; drawNotes(); $('nver').textContent = 'Sent. Story bot is on it.';
   } catch (err) { $('nver').textContent = 'Could not send. Is /crushreel still running?'; $('send').disabled = false; }
 };
+
+// ===== HANDS-FREE VOICE MODE =====
+// Turn it on once. Commands move the screen right away; anything else becomes a note at the spot on screen.
+// Commands: play · pause/stop · go to 38 seconds / go to 1:20 · show clip 4 · next/previous clip · back to the start
+//           undo (remove last note) · read my notes · make the next version / that's it · voice off
+let vOn = false, vRec = null, speaking = false;
+const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60};
+function words2num(t){ return t.replace(/\b(twenty|thirty|forty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g, (m, a, b) => NUM[a] + NUM[b]).replace(/\b[a-z]+\b/g, w => NUM[w] != null ? NUM[w] : w); }
+function parseTime(t){
+  t = words2num(t);
+  let m = t.match(/(\d+):(\d{1,2})/); if (m) return +m[1]*60 + +m[2];
+  m = t.match(/(\d+(?:\.\d+)?)\s*min\w*(?:\s*(?:and\s*)?(\d+(?:\.\d+)?))?/); if (m) return +m[1]*60 + (m[2] ? +m[2] : 0);
+  m = t.match(/(\d+(?:\.\d+)?)/); return m ? +m[1] : null;
+}
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
+function here(){ return pinAt != null ? pinAt : (S.final && S.view === 'final' ? $('vid').currentTime : null); }
+function speak(e){
+  const V = SETTINGS.voice; if (!vOn || !V.speak || !window.speechSynthesis) return;
+  if (typeof e === 'object') { if (!V.speakWho.includes(e.who) || !['say','ok','warn','error'].includes(e.kind) || !e.msg) return; if (e.who === 'qa' && !(e.data && e.data.done)) return; e = e.msg; }
+  const u = new SpeechSynthesisUtterance(String(e).replace(/[“”"]/g, '')); u.rate = V.rate;
+  const pick = speechSynthesis.getVoices().find(v => v.name.startsWith(V.voiceName)); if (pick) u.voice = pick;
+  u.onstart = () => { speaking = true; $('hud').classList.add('speaking'); if (vRec) try { vRec.abort(); } catch(_){} };
+  u.onend = () => { speaking = false; $('hud').classList.remove('speaking'); if (vOn && !speechSynthesis.speaking) listen(); };
+  speechSynthesis.speak(u);
+}
+function command(raw){
+  const t = raw.toLowerCase().trim().replace(/[.!?,]/g, ''); if (!t) return;
+  $('said').textContent = '“' + raw.trim() + '”';
+  const P = S.plan, v = $('vid');
+  if (/^(voice off|stop listening|turn off voice)/.test(t)) return toggleVoice(false);
+  if (/^(play|play it|play that|resume)$/.test(t)) { if (S.final) { showFinal(S.view === 'final' ? v.currentTime : 0, true); v.muted = false; } return toast('▶ Play'); }
+  if (/^(pause|stop|hold on|wait)$/.test(t)) { v.pause(); return toast('⏸ Paused'); }
+  if (/^(back to the start|from the top|start over|restart|beginning)/.test(t)) { setPin(0); showFinal(0, false); return toast('⏮ Start'); }
+  let m = t.match(/^(?:go|jump|skip|take me|move)\s*(?:to|back to)?\s+(.+)$/);
+  if (m) { const s = parseTime(m[1]); if (s != null && s <= total) { setPin(s); showFinal(s, false); return toast('📍 ' + fmtT(s)); } }
+  m = t.match(/^(?:show|go to|jump to)?\s*clip\s+(\w+)/);
+  if (m && P) { const k = +words2num(m[1]) - 1; const c = P.clips[k]; if (c) { setPin(c.start + 0.05); showFinal(c.start + 0.05, false); return toast('🎞 Clip ' + (k + 1)); } }
+  if (/^(next clip|previous clip|last clip|go back a clip)/.test(t) && P) {
+    const now = here() || 0; const k = P.clips.findIndex(c => now >= c.start && now < c.start + c.dur);
+    const j = /next/.test(t) ? k + 1 : k - 1; const c = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; setPin(c.start + 0.05); showFinal(c.start + 0.05, false); return toast('🎞 Clip ' + (P.clips.indexOf(c) + 1));
+  }
+  if (/^(undo|remove (?:the )?last note|delete (?:the )?last note|scratch that)/.test(t)) { notes.pop(); drawNotes(); speak('Removed it.'); return toast('↶ Removed last note'); }
+  if (/^(read (?:me )?my notes|what are my notes)/.test(t)) { speak(notes.length ? notes.map((n, k) => `${k + 1}. ${n.at != null ? 'At ' + fmtT(n.at) + ', ' : ''}${n.text}`).join('. ') : 'No notes yet.'); return; }
+  if (/(make the next version|that's it|thats it|send it|send my notes|i'm done|im done|go ahead)/.test(t)) {
+    if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return; }
+    speak(`Got it. ${notes.length} note${notes.length > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return toast('➜ Sent');
+  }
+  // anything else is a note at the spot on screen
+  const at = here(); notes.push({text: raw.trim(), at: at == null ? null : +at.toFixed(2), ...where(at)}); setPin(null); drawNotes();
+  toast('✎ Note' + (at != null ? ' at ' + fmtT(at) : ''));
+}
+function listen(){
+  if (!vOn || speaking || vRec) return;
+  vRec = new SR(); vRec.lang = 'en-US'; vRec.continuous = true; vRec.interimResults = true;
+  vRec.onresult = ev => { for (let k = ev.resultIndex; k < ev.results.length; k++) { const r = ev.results[k]; if (r.isFinal) command(r[0].transcript); else $('said').textContent = r[0].transcript + '…'; } };
+  vRec.onend = () => { vRec = null; if (vOn && !speaking) setTimeout(listen, 250); };   // Chrome stops after silence: keep listening
+  vRec.onerror = ev => { if (ev.error === 'not-allowed') { toggleVoice(false); toast('Allow the mic for this page'); } };
+  try { vRec.start(); } catch(_) { vRec = null; }
+}
+function toggleVoice(on){
+  if (on && !SR) { toast('Voice mode needs Chrome'); return; }
+  vOn = on; $('vmode').classList.toggle('on', on); $('vmode').textContent = on ? '⏺ Voice on' : '🎙 Voice mode'; $('hud').classList.toggle('on', on); $('said').textContent = '';
+  if (on) { if (rec) rec.stop(); listen(); speak('Voice mode on. Point at a spot, or just tell me what to change.'); }
+  else { if (vRec) try { vRec.abort(); } catch(_){} vRec = null; if (window.speechSynthesis) speechSynthesis.cancel(); }
+}
+$('vmode').onclick = () => toggleVoice(!vOn);
+if (window.speechSynthesis) speechSynthesis.getVoices();
 
 // ===== LIVE (stream from the robots) + REPLAY =====
 let all = [], replaying = false, es;

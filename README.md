@@ -28,6 +28,8 @@ When you run `/crushreel`, a page opens in your browser at `http://127.0.0.1:474
 
 **Giving notes by voice:** click the timeline at the spot you mean, press **🎙 Talk** and say the change ("start the music a second later"). Add as many notes as you like, then press **Make the next version**. The AI waiting in your terminal gets them all at once and builds the next version while you watch. No API keys: the notes go to a file on your Mac. The mic uses Chrome's speech to text, which goes through Google. For fully private, press Fn twice for Mac dictation in the same box.
 
+**Hands-free voice mode:** click **🎙 Voice mode** once (Chrome). Then just talk: "go to 38 seconds", "show clip 4", "play", "stop", "back to the start", "undo", "read my notes". Anything else becomes a note at the spot on screen. Say "that's it, make the next version" to send. The robots answer out loud with the Mac's voice.
+
 **Changing the studio:** ask your AI in plain words ("in the studio, make the robot feed wider"), or open `studio/index.html`: colors, robot names, labels and panel sizes are in the `SETTINGS` block at the top. Save and refresh.
 
 Files: `studio/index.html` (the page), `studio/server.py` (the local server), `scripts/ev.py` (each script writes its steps to `~/reel-machine/.studio/events.jsonl`), `scripts/say.sh` (the AI narrates its choices), `scripts/studio.sh` (opens it).

@@ -20,7 +20,7 @@ Connor must **never need more than 3 versions**. Version 1 is already right. Ver
 
 **0. Setup (first time only):** `bash $KIT/scripts/setup-check.sh`. If anything is MISSING, run `bash $KIT/install.sh` or tell Connor the one command it printed. Homebrew must be installed by Connor in the Terminal app, because it needs his password.
 
-**0.5 Open the studio:** `bash $KIT/scripts/studio.sh --new`. It opens CrushReel Studio in his browser, a live editor view of every robot's work. Then, at every decision you make (which moment opens, what you cut and why, the hook, where the music comes in), narrate it in one short plain sentence: `bash $KIT/scripts/say.sh "Opening on the hookup: strongest first second" <clip> <seconds>`. The clip and seconds make the viewer jump to that moment. The scripts report their own steps by themselves.
+**0.5 Open the studio:** `bash $KIT/scripts/studio.sh --new`. It opens CrushReel Studio in his browser, a live editor view of every robot's work. Then, at every decision you make (which moment opens, what you cut and why, the hook, where the music comes in), narrate it in one short plain sentence: `bash $KIT/scripts/say.sh "Opening on the hookup: strongest first second" <clip> <seconds>`. The clip and seconds make the viewer jump to that moment. Once a version is rendered, point at the finished reel instead: `say.sh "Moving the music start here" --reel 62`. That jumps the viewer and timeline. In the studio's voice mode, the Story bot's lines are read out loud, so keep them short and spoken. The scripts report their own steps by themselves.
 
 **1. Ask once, before cutting:**
 "Got it. Is this a quick **moment** (8-25 s), a **story** (about a minute), or a **YouTube** film? And any lines you must keep or moments to drop?"
