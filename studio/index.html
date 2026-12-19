@@ -171,7 +171,8 @@ button:hover{border-color:var(--faint)}
 .ev.connor .msg{background:rgba(255,210,63,.08);border:1px solid rgba(255,210,63,.3);padding:6px 9px;border-radius:9px 2px 9px 9px}
 /* timeline */
 .tline{background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.tracks{position:relative;flex:1;overflow:hidden;cursor:pointer}
+.tracks{position:relative;flex:1;overflow:hidden;cursor:pointer;user-select:none;touch-action:none}
+.tracks.scrubbing{cursor:ew-resize}
 .ruler{position:absolute;left:92px;right:14px;top:0;height:22px;border-bottom:1px solid var(--line)}
 .ruler .tk{position:absolute;top:0;height:100%;border-left:1px solid var(--line);padding-left:3px;font:10px ui-monospace,Menlo,monospace;color:var(--faint)}
 .track{position:absolute;left:0;right:0;display:flex;align-items:center}
@@ -194,6 +195,11 @@ button:hover{border-color:var(--faint)}
 .mk::before{content:"";position:absolute;top:0;bottom:0;left:-1px;border-left:2px dashed var(--c)}
 .mk span{position:absolute;top:-1px;left:-9px;width:18px;height:18px;border-radius:50%;background:var(--c);color:#06120c;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;animation:pop .45s}
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--err);z-index:6;left:92px;pointer-events:none;box-shadow:0 0 8px var(--err)}
+.playhead .grab{position:absolute;top:0;left:-8px;width:18px;height:22px;pointer-events:auto;cursor:ew-resize}
+.playhead .ptime{position:absolute;top:2px;left:9px;font:700 10px ui-monospace,Menlo,monospace;background:var(--err);color:#fff;padding:1px 5px;border-radius:3px;white-space:nowrap;opacity:0;transition:opacity .15s}
+.tracks.scrubbing .playhead .ptime,.tracks:hover .playhead .ptime{opacity:1}
+.hoverline{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.25);z-index:5;pointer-events:none;display:none}
+.tracks:hover .hoverline{display:block}
 .playhead::before{content:"";position:absolute;top:0;left:-5px;border:6px solid transparent;border-top:8px solid var(--err)}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes blink{0%,92%,100%{opacity:1}95%{opacity:.1}}
@@ -257,7 +263,8 @@ button:hover{border-color:var(--faint)}
     <div class="ph">Timeline <span class="n" id="tinfo">empty</span></div>
     <div class="tracks" id="tracks">
       <div class="ruler" id="ruler"></div>
-      <div class="playhead" id="playhead"></div>
+      <div class="hoverline" id="hoverline"></div>
+      <div class="playhead" id="playhead"><div class="grab"></div><span class="ptime" id="ptime">0:00</span></div>
     </div>
   </div>
 </div>
@@ -435,10 +442,36 @@ function showFinal(t, play){ // put the finished reel in the viewer at time t
   const go = () => { v.currentTime = Math.max(0, Math.min(t, total - 0.05)); movePlayhead(v.currentTime); if (play) v.play().catch(()=>{}); };
   v.readyState >= 1 ? go() : v.addEventListener('loadedmetadata', go, {once:true});
 }
-function movePlayhead(t){ $('playhead').style.left = (92 + Math.min(t, total) * scale) + 'px'; }
+function movePlayhead(t){ t = Math.max(0, Math.min(t, total)); $('playhead').style.left = (92 + t * scale) + 'px'; $('ptime').textContent = fmtT(t) + '.' + Math.floor((t % 1) * 10); }
 function showHook(){ const P = S.plan; if (!P || !P.hook) return; $('hookpv').innerHTML = P.hook.split('/').map(x => `<span>${esc(x.trim())}</span>`).join(''); }
-$('tracks').addEventListener('click', e => { const r = $('tracks').getBoundingClientRect(); const t = (e.clientX - r.left - 92) / scale; if (t < 0 || t > total) return; setPin(t); if (S.final) showFinal(t, false); });
-$('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
+// drag anywhere on the timeline to scrub (the video follows); let go to pin that spot for a note
+let scrub = null;
+const tAt = e => { const r = $('tracks').getBoundingClientRect(); return Math.max(0, Math.min(total, (e.clientX - r.left - 92) / scale)); };
+function scrubTo(t){
+  movePlayhead(t);
+  if (S.final) { const v = $('vid'); if (S.view !== 'final') showFinal(t, false); else v.currentTime = Math.min(t, total - 0.05); }
+  else { const w = where(t); if (w.src) lookAt(w.src, w.src_at); }   // before a render: show the raw footage at that spot
+}
+$('tracks').addEventListener('pointerdown', e => {
+  if (e.clientX - $('tracks').getBoundingClientRect().left < 92) return;
+  const v = $('vid'); scrub = {wasPlaying: !v.paused && S.view === 'final'}; v.pause();
+  $('tracks').setPointerCapture(e.pointerId); $('tracks').classList.add('scrubbing'); scrubTo(tAt(e));
+});
+$('tracks').addEventListener('pointermove', e => {
+  const r = $('tracks').getBoundingClientRect(); $('hoverline').style.left = Math.max(92, e.clientX - r.left) + 'px';
+  if (scrub) scrubTo(tAt(e));
+});
+const endScrub = e => { if (!scrub) return; const t = tAt(e); $('tracks').classList.remove('scrubbing'); setPin(t);
+  if (scrub.wasPlaying) $('vid').play().catch(()=>{}); scrub = null; };
+$('tracks').addEventListener('pointerup', endScrub); $('tracks').addEventListener('pointercancel', endScrub);
+// keyboard: space = play/pause, arrows = step 1 s (shift = 5 s)
+document.addEventListener('keydown', e => {
+  if (/TEXTAREA|INPUT/.test(document.activeElement.tagName) || !S.final) return;
+  const v = $('vid');
+  if (e.code === 'Space') { e.preventDefault(); if (S.view !== 'final') showFinal(0, true); else v.paused ? v.play() : v.pause(); }
+  if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { e.preventDefault(); const d = (e.shiftKey ? 5 : 1) * (e.code === 'ArrowRight' ? 1 : -1); const t = Math.max(0, Math.min(total, (S.view === 'final' ? v.currentTime : pinAt || 0) + d)); showFinal(t, false); setPin(t); }
+});
+$('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering && !scrub) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
 $('playbtn').onclick = () => { const v = $('vid'); v.muted = false; v.currentTime = 0; v.play(); $('playbtn').classList.remove('on'); };
 window.addEventListener('resize', () => { if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); });
 
@@ -454,7 +487,7 @@ function apply(e, animate){
     else { progRow.querySelector('.txt').innerHTML = esc(e.msg) + `<div class="bar"><i style="width:${d.pct}%"></i></div>`; }
     S.rendering = true; $('overlay').classList.add('on'); $('ovpct').textContent = d.pct + '%';
     $('ovsub').textContent = d.pass === 'nomusic' ? 'Rendering the no-music copy' : 'Rendering frame by frame';
-    $('scan').style.top = d.pct + '%'; movePlayhead(total * d.pct / 100);
+    $('scan').style.top = d.pct + '%';
     return;
   }
   progRow = null; addFeed(e, animate);
@@ -468,7 +501,7 @@ function apply(e, animate){
   if (animate && !replaying) speak(e);
   if (e.who === 'rules' && d.cut != null) S.cutChecks.push(d);
   if (e.kind === 'plan') {
-    S.plan = d; $('pname').textContent = d.name; $('pfmt').textContent = d.format;
+    S.plan = d; S.done = false; setLive('on'); $('pname').textContent = d.name; $('pfmt').textContent = d.format;
     document.querySelectorAll('#vers i').forEach((i, k) => i.className = k < d.version ? 'on' : '');
     $('frame').classList.toggle('wide', d.W > d.H);
     Promise.all(d.clips.map(c => loadLines(c.src))).then(() => { buildTimeline(animate); showHook(); drawNotes(); });
