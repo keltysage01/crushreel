@@ -872,9 +872,11 @@ function drawNotes(){
   $('tracks').querySelectorAll('.nmk:not(.pending)').forEach(x => x.remove());
   notes.forEach(n => { if (n.at == null) return; const m = document.createElement('div'); m.className = 'nmk' + (n === vNote ? ' fresh' : ''); m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
   const v = S.plan ? S.plan.version : 0;
-  $('send').disabled = !notes.length || !S.plan; $('nver').textContent = S.plan ? `next: version ${v + 1} of ${SETTINGS.maxVersions}` : '';
-  if (S.plan && v >= SETTINGS.maxVersions) $('nver').textContent = `version ${v} was the last one`;
+  $('send').disabled = !notes.length || !S.plan || lastVersion(); $('nver').textContent = S.plan ? `next: version ${v + 1} of ${SETTINGS.maxVersions}` : '';
+  if (lastVersion()) { $('nver').textContent = `version ${v} was the last one`; $('send').title = `Version ${v} of ${SETTINGS.maxVersions} was the last one: no more versions to make`; }
+  else $('send').title = '';
 }
+const lastVersion = () => !!(S.plan && S.plan.version >= SETTINGS.maxVersions);   // after the last version, notes can't be sent
 function addNote(){
   const text = $('ntext').value.trim(); if (!text) return;
   notes.push({text, at: pinAt == null ? null : +pinAt.toFixed(2), ...where(pinAt)}); $('ntext').value = ''; setPin(null); drawNotes();
@@ -884,11 +886,12 @@ $('ntext').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftK
 // speech to text: Chrome's built-in (the VOICE section below uses it)
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 $('send').onclick = async () => {
-  if (!notes.length) return; $('send').disabled = true;
+  if (!notes.length || lastVersion()) return; $('send').disabled = true;
   try {
     const r = await fetch('/api/notes', {method:'POST', headers:{'Content-Type':'application/json', 'X-Studio-Token':TOKEN}, body:JSON.stringify({project:S.plan && S.plan.name, notes})});
     if (!r.ok) throw new Error(await r.text());
-    notes = []; drawNotes(); $('nver').textContent = 'Sent. Story bot is on it.';
+    const j = await r.json().catch(() => ({}));
+    notes = []; drawNotes(); $('nver').textContent = j.added ? `Sent: added to the notes already waiting (${j.total} in all). Story bot is on it.` : 'Sent. Story bot is on it.';
   } catch (err) { $('nver').textContent = 'Could not send. Is /crushreel still running?'; $('send').disabled = false; }
 };
 
@@ -900,14 +903,48 @@ $('send').onclick = async () => {
 //           undo (remove last note) · read my notes · make the next version / send my notes · voice off (stops always listening)
 const VL = SETTINGS.voice.labels;
 let ptt = null, always = false, aRec = null, speaking = false, speakName = '', vUsed = false;
-const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60};
-function words2num(t){ return t.replace(/\b(twenty|thirty|forty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g, (m, a, b) => NUM[a] + NUM[b]).replace(/\b[a-z]+\b/g, w => NUM[w] != null ? NUM[w] : w); }
-function parseTime(t){
-  t = words2num(t);
-  let m = t.match(/(\d+):(\d{1,2})/); if (m) return +m[1]*60 + +m[2];
-  m = t.match(/(\d+(?:\.\d+)?)\s*min\w*(?:\s*(?:and\s*)?(\d+(?:\.\d+)?))?/); if (m) return +m[1]*60 + (m[2] ? +m[2] : 0);
-  m = t.match(/(\d+(?:\.\d+)?)/); return m ? +m[1] : null;
+// ----- COMMAND PARSER (pure: text in, command out; studio/test_commands.js runs it on real phrases) -----
+// A command only counts when the whole phrase is the command ("okay", "please" around it are fine).
+// Anything else ("go ahead and cut the intro", "clip 3 is too long") is a note.
+const NUM = {zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function wordNum(w){ // "twenty five", "twenty-five", "seven", "38" -> a number; anything else -> null
+  w = w.trim().replace(/-/g, ' '); if (/^\d+(\.\d+)?$/.test(w)) return +w;
+  const p = w.split(/\s+/); if (p.some(x => NUM[x] == null)) return null;
+  if (p.length === 1) return NUM[p[0]];
+  if (p.length === 2 && NUM[p[0]] >= 20 && NUM[p[0]] % 10 === 0 && NUM[p[1]] > 0 && NUM[p[1]] < 10) return NUM[p[0]] + NUM[p[1]];
+  return null;
 }
+function parseTime(t){ // only a time and nothing else: "38", "38 seconds", "1:20", "one twenty", "a minute twenty", "2 minutes 5" -> seconds, else null
+  t = t.trim().replace(/^the\s+/, '').replace(/\s*(seconds?|secs?|s|mark)$/, '').trim(); if (!t) return null;
+  let m = t.match(/^(\d+):(\d{1,2})$/); if (m) return +m[1]*60 + +m[2];
+  m = t.match(/^(a|one|\d+|[a-z]+(?:[ -][a-z]+)?)\s+min(?:ute)?s?(?:\s+(?:and\s+)?(.+?))?$/);
+  if (m) { const a = m[1] === 'a' ? 1 : wordNum(m[1]), b = m[2] ? wordNum(m[2]) : 0; return a != null && b != null && b < 60 ? a*60 + b : null; }
+  const whole = wordNum(t); if (whole != null) return whole;
+  const p = t.split(/\s+/);   // spoken "one twenty" = 1:20, "two oh five" = 2:05 (also "1 20")
+  if (p.length >= 2) { const a = wordNum(p[0]), b = wordNum(p.slice(1).join(' ').replace(/^oh\s+/, '')); if (a != null && b != null && b < 60 && Number.isInteger(a) && (p[1] !== 'oh' || b < 10)) return a*60 + b; }
+  return null;
+}
+function parseCommand(raw){
+  let t = String(raw).toLowerCase().replace(/[’‘]/g, "'").replace(/[.!?,;:]+(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  let f; do { f = t; t = t.replace(/^(?:okay|ok|alright|all right|um|uh|hey|so|please|now)\s+/, '').replace(/\s+(?:please|thanks|thank you|now)$/, ''); } while (t !== f);
+  if (!t) return {cmd:'none'};
+  if (/^(?:voice off|stop listening|turn off (?:the )?voice|turn (?:the )?voice off)$/.test(t)) return {cmd:'voiceoff'};
+  if (/^(?:play|play it|play that|resume|play the reel)$/.test(t)) return {cmd:'play'};
+  if (/^(?:pause|pause it|stop|stop it|hold on|wait)$/.test(t)) return {cmd:'pause'};
+  if (/^(?:(?:go )?back to the (?:start|beginning)|go to the (?:start|beginning)|from the top|start over|restart|beginning|the beginning)$/.test(t)) return {cmd:'start'};
+  if (/^(?:undo|undo that|(?:remove|delete) (?:the )?last note|scratch that)$/.test(t)) return {cmd:'undo'};
+  if (/^(?:read (?:me )?(?:back )?my notes(?: back)?|what are my notes)$/.test(t)) return {cmd:'read'};
+  const SEND = "(?:that's it|thats it|that is it|that's all|thats all|i'm done|im done|i am done|go ahead|send it|send (?:my |the )?notes|make the next version|make (?:a |the )?new version)";
+  if (new RegExp(`^${SEND}(?: (?:and )?${SEND})*$`).test(t)) return {cmd:'send'};
+  let m = t.match(/^(?:(?:go|jump|skip) to |show )?(?:the )?(next|previous|last) clip$/) || (/^go back a clip$/.test(t) && [0, 'previous']);
+  if (m) return {cmd: m[1] === 'next' ? 'nextclip' : 'prevclip'};
+  m = t.match(/^(?:(?:show|play|go to|jump to|skip to) )?(?:the )?clip (?:number )?(.+)$/);
+  if (m) { const n = wordNum(m[1]); if (n != null && Number.isInteger(n) && n > 0) return {cmd:'clip', n}; }
+  m = t.match(/^(?:go|jump|skip|take me|move|seek)(?: back)? to (.+)$/);
+  if (m) { const s = parseTime(m[1]); if (s != null) return {cmd:'goto', s}; }
+  return {cmd:'note'};
+}
+// ----- END COMMAND PARSER -----
 function here(){ return pinAt != null ? pinAt : (S.final && S.view === 'final' ? $('vid').currentTime : null); }
 
 // ---------- the listening strip ----------
@@ -967,34 +1004,33 @@ $('vstop').onclick = stopTalking;
 // ---------- commands (spoken, typed into command(), or tapped on a chip) ----------
 function jump(s, label){ setPin(s); if (S.final) showFinal(s, false); else { const w = where(s); if (w.src) lookAt(w.src, w.src_at); } showCard(label); }
 function command(raw){
-  const t = raw.toLowerCase().trim().replace(/[.!?,]/g, ''); if (!t) return;
+  const c = parseCommand(raw), t = c.cmd; if (t === 'none') return;
   vUsed = true; showWords(raw.trim(), true);
   const P = S.plan, v = $('vid');
-  if (/^(voice off|stop listening|turn off voice)/.test(t)) { setAlways(false); return showCard('🎙 Stopped listening'); }
-  if (/^(play|play it|play that|resume)$/.test(t)) { if (!S.final) return showCard('Nothing to play yet: the reel is not rendered', 'err'); showFinal(S.view === 'final' ? v.currentTime : 0, true); v.muted = false; return showCard('▶ Playing'); }
-  if (/^(pause|stop|hold on|wait)$/.test(t)) { v.pause(); return showCard('⏸ Paused'); }
-  if (/^(back to the start|from the top|start over|restart|beginning)/.test(t)) { return jump(0, '⏮ Back to the start'); }
-  let m = t.match(/^(?:go|jump|skip|take me|move)\s*(?:to|back to)?\s+(.+)$/);
-  if (m && !/^clip\b/.test(m[1])) { const s = parseTime(m[1]);
-    if (s != null && !S.plan && !S.final) return showCard('Nothing on the timeline yet to jump around in', 'err');
-    if (s != null && s <= total) return jump(s, '📍 Jumped to ' + fmtT(s));
-    if (s != null) return showCard(`📍 ${fmtT(s)} is past the end (the reel is ${fmtT(total)})`, 'err'); }
-  m = t.match(/^(?:show|go to|jump to)?\s*clip\s+(\w+)/);
-  if (m) { if (!P) return showCard('No clips on the timeline yet', 'err');
-    const k = +words2num(m[1]) - 1; const c = P.clips[k];
-    if (c) return jump(c.start + 0.05, '🎞 Clip ' + (k + 1)); return showCard(`There is no clip ${m[1]} (there are ${P.clips.length})`, 'err'); }
-  if (/^(next clip|previous clip|last clip|go back a clip)/.test(t)) { if (!P) return showCard('No clips on the timeline yet', 'err');
+  if (t === 'voiceoff') { setAlways(false); return showCard('🎙 Stopped listening'); }
+  if (t === 'play') { if (!S.final) return showCard('Nothing to play yet: the reel is not rendered', 'err'); showFinal(S.view === 'final' ? v.currentTime : 0, true); v.muted = false; return showCard('▶ Playing'); }
+  if (t === 'pause') { v.pause(); return showCard('⏸ Paused'); }
+  if (t === 'start') { return jump(0, '⏮ Back to the start'); }
+  if (t === 'goto') { const s = c.s;
+    if (!S.plan && !S.final) return showCard('Nothing on the timeline yet to jump around in', 'err');
+    if (s <= total) return jump(s, '📍 Jumped to ' + fmtT(s));
+    return showCard(`📍 ${fmtT(s)} is past the end (the reel is ${fmtT(total)})`, 'err'); }
+  if (t === 'clip') { if (!P) return showCard('No clips on the timeline yet', 'err');
+    const k = c.n - 1, cl = P.clips[k];
+    if (cl) return jump(cl.start + 0.05, '🎞 Clip ' + (k + 1)); return showCard(`There is no clip ${c.n} (there are ${P.clips.length})`, 'err'); }
+  if (t === 'nextclip' || t === 'prevclip') { if (!P) return showCard('No clips on the timeline yet', 'err');
     const now = here() || 0; const k = P.clips.findIndex(c => now >= c.start && now < c.start + c.dur);
-    const j = /next/.test(t) ? k + 1 : k - 1; const c = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; return jump(c.start + 0.05, '🎞 Clip ' + (P.clips.indexOf(c) + 1));
+    const j = t === 'nextclip' ? k + 1 : k - 1; const cl = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; return jump(cl.start + 0.05, '🎞 Clip ' + (P.clips.indexOf(cl) + 1));
   }
-  if (/^(undo|remove (?:the )?last note|delete (?:the )?last note|scratch that)/.test(t)) {
+  if (t === 'undo') {
     if (!notes.length) return showCard('↶ No notes to undo', 'err');
     const n = notes.pop(); if (n === vNote) vNote = null; drawNotes(); speak('Removed it.'); return showCard('↶ Removed: “' + n.text + '”'); }
-  if (/^(read (?:me )?my notes|what are my notes)/.test(t)) {
+  if (t === 'read') {
     speak(notes.length ? notes.map((n, k) => `${k + 1}. ${n.at != null ? 'At ' + fmtT(n.at) + ', ' : ''}${n.text}`).join('. ') : 'No notes yet.');
     return showCard(notes.length ? `🔊 Reading ${notes.length} note${notes.length > 1 ? 's' : ''}` : '🔊 No notes yet'); }
-  if (/(make the next version|that's it|thats it|send it|send my notes|send notes|i'm done|im done|go ahead)/.test(t)) {
+  if (t === 'send') {
     if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return showCard('➜ No notes to send yet', 'err'); }
+    if (lastVersion()) { speak('That was the last version. No more versions to make.'); return showCard(`➜ Version ${S.plan.version} was the last one (of ${SETTINGS.maxVersions}): no more versions to make`, 'err'); }
     if (!S.plan || $('send').disabled) return showCard('➜ Nothing to send to yet: is /crushreel running?', 'err');
     const k = notes.length; closeCard(); speak(`Got it. ${k} note${k > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return showCard(`➜ Sending ${k} note${k > 1 ? 's' : ''} to the robots`);
   }
