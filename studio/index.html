@@ -485,6 +485,10 @@ const robotSVG = hex => `<svg viewBox="0 0 34 34" overflow="visible"><rect class
   <rect x="9" y="13" width="16" height="8" rx="4" fill="#0c0e11"/><circle class="eye" cx="13.5" cy="17" r="2" fill="${hex}"/><circle class="eye" cx="20.5" cy="17" r="2" fill="${hex}"/>
   <rect x="13" y="24" width="8" height="1.6" rx=".8" fill="${hex}"/></svg>`;
 const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s/60), r = Math.floor(s%60); return `${m}:${String(r).padStart(2,'0')}`; };
+// media URLs: every part of the path encoded, so a space, # or ? in a file name still works
+const mediaURL = p => '/media/' + String(p).split('/').map(encodeURIComponent).join('/');
+let curMedia = null;   // the path now in the viewer (comparing v.src would mix encoded and raw paths)
+function setMedia(p, force){ const v = $('vid'); if (force || curMedia !== p) { curMedia = p; v.src = mediaURL(p); } }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 let S, gen = 0; // state; gen goes up on every reset, so late async work from before it is skipped
@@ -502,7 +506,7 @@ function reset(){
   $('nclips').textContent = '0 clips'; $('nlines').textContent = ''; $('nev').textContent = '0 steps';
   document.querySelectorAll('#vers i').forEach(i => i.className = '');
   $('overlay').classList.remove('on'); $('playbtn').classList.remove('on'); $('empty').style.display = '';
-  $('hookpv').style.opacity = 0; const v = $('vid'); v.removeAttribute('src'); v.load(); v.controls = false; v.muted = true;
+  $('hookpv').style.opacity = 0; const v = $('vid'); v.removeAttribute('src'); v.load(); curMedia = null; v.controls = false; v.muted = true;
   $('vlabel').textContent = 'Viewer'; $('frame').classList.remove('wide');
   setLive('idle'); drawRuler(70); movePlayhead(0);
 }
@@ -592,13 +596,17 @@ async function showResult(e){
   // before/after strip: raw clips at their real lengths, shrinking to the reel
   if (raw && P) {
     const W = 100, sc = W / raw;
-    const rawSeg = clips.map(c => `<i style="width:${(c.dur||0)*sc}%;${c.thumb ? `background-image:url(/media/${c.thumb});background-position:-${Math.floor((c.dur||0)/2)*14.6}px 0` : ''}" title="${esc(c.name)} ${fmtT(c.dur||0)}"></i>`).join('');
+    const rawSeg = clips.map(c => `<i style="width:${(c.dur||0)*sc}%;${c.thumb ? `background-image:url(&quot;${mediaURL(c.thumb)}&quot;)` : ''}" data-clip="${esc(c.name)}" title="${esc(c.name)} ${fmtT(c.dur||0)}"></i>`).join('');
     const reelSeg = P.clips.map(c => `<i style="width:${c.dur/reel*100}%;background-color:${c.grade === 'underwater' ? 'var(--qa)' : 'var(--story)'}"></i>`).join('');
     $('rba').innerHTML = `<div class="lab"><span>Before: ${clips.length} raw clips · ${fmtT(raw)}</span></div><div class="rw" style="width:100%">${rawSeg}</div>`
       + `<div class="lab"><span>After: the reel · ${fmtT(reel)} (${Math.round(reel/raw*100)}% of the footage)</span></div><div class="rw reel" id="rreel" style="width:100%">${reelSeg}</div>`;
     const rr = $('rreel'); requestAnimationFrame(() => requestAnimationFrame(() => rr.style.width = Math.max(4, reel * sc) + '%'));
   } else $('rba').innerHTML = '';
   $('result').classList.add('on');
+  // the sprite has one 72×128 frame per second: show each clip's middle frame at the strip's real height (measured once it shows)
+  $('rba').querySelectorAll('.rw i[data-clip]').forEach(i => { const c = S.clips[i.dataset.clip]; if (!c || !c.thumb) return;
+    const n = c.img && c.img.naturalWidth ? Math.floor(c.img.naturalWidth / 72) : Infinity, f = Math.min(n - 1, Math.floor((c.dur||0)/2));
+    i.style.backgroundPosition = `-${f * i.clientHeight * 72 / 128}px 0`; });
 }
 
 // ===== PROOF: running totals of real work, and a per-robot work log =====
@@ -666,7 +674,11 @@ function upsertClip(d){
   }
   Object.assign(c, d);
   const t = $('tile-'+d.clip);
-  if (d.thumb) { c.img = new Image(); c.img.src = '/media/' + d.thumb; t.style.backgroundImage = `url(/media/${d.thumb})`; t.style.backgroundSize = 'auto 100%'; t.style.backgroundPosition = `-${Math.floor((d.dur||0)/2) * (t.clientHeight*72/128)}px 0`; }
+  if (d.thumb) { c.img = new Image(); c.img.src = mediaURL(d.thumb); t.style.backgroundImage = `url("${mediaURL(d.thumb)}")`;
+    // the sprite is one 72×128 frame per second and the tile is 9:16, so sizes in percent fit any tile size
+    const img = c.img, pick = () => { const n = Math.max(1, Math.floor(img.naturalWidth / 72)), f = Math.min(n - 1, Math.floor((c.dur||0)/2));
+      t.style.backgroundSize = `${n * 100}% 100%`; t.style.backgroundPosition = n > 1 ? `${f / (n - 1) * 100}% 0` : '0 0'; };
+    img.complete && img.naturalWidth ? pick() : img.addEventListener('load', pick, {once:true}); }
   if (d.dur) t.querySelector('.du').textContent = fmtT(d.dur);
   const st = t.querySelector('.st');
   const label = {converting:'converting', listening:'listening', ready:'ready', done:'✓ ' + (d.count||'') + ' lines'}[d.state];
@@ -690,13 +702,13 @@ function drawLines(clip, L){
   return L;
 }
 function lineAt(clip, t){ return (S.lines[clip]||[]).find(l => t >= l.in - 0.3 && t <= l.out + 0.3); }
-function lookAt(clip, at){
+function lookAt(clip, at, dragging){   // dragging = scrubbing: just seek (no play, no transcript scroll until let go)
   document.querySelectorAll('.tl-line.look').forEach(x => x.classList.remove('look'));
-  const l = lineAt(clip, at); if (l) { const el = $(`ln-${clip}-${l.id}`); if (el) { el.classList.add('look'); el.scrollIntoView({block:'center', behavior:'smooth'}); } }
+  const l = lineAt(clip, at); if (l) { const el = $(`ln-${clip}-${l.id}`); if (el) { el.classList.add('look'); if (!dragging) el.scrollIntoView({block:'center', behavior:'smooth'}); } }
   const c = S.clips[clip]; if (!c || !c.video) return; S.view = 'raw';
   const v = $('vid'); $('empty').style.display = 'none'; $('vlabel').textContent = `${clip} · ${fmtT(at)}`;
-  if (!v.src.endsWith(c.video)) v.src = '/media/' + c.video;
-  const go = () => { try { v.currentTime = at; v.play().catch(()=>{}); } catch(_){} };
+  setMedia(c.video);
+  const go = () => { try { v.currentTime = at; if (!dragging) v.play().catch(()=>{}); } catch(_){} };
   if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, {once:true});
 }
 function markLines(animate){
@@ -765,30 +777,35 @@ function marker(t, c, sym, delay, animate){
 function showFinal(t, play){ // put the finished reel in the viewer at time t
   if (!S.final) return; const v = $('vid'); S.view = 'final'; $('empty').style.display = 'none';
   $('vlabel').textContent = 'Finished · ' + S.final.split('/').pop();
-  if (!v.src.endsWith(S.final)) v.src = '/media/' + S.final;
-  const go = () => { v.currentTime = Math.max(0, Math.min(t, total - 0.05)); movePlayhead(v.currentTime); if (play) v.play().catch(()=>{}); };
+  setMedia(S.final);
+  const go = () => { v.currentTime = Math.max(0, Math.min(t, endOf(v) - 0.05)); movePlayhead(v.currentTime); if (play) v.play().catch(()=>{}); };
   v.readyState >= 1 ? go() : v.addEventListener('loadedmetadata', go, {once:true});
 }
-function movePlayhead(t){ t = Math.max(0, Math.min(t, total)); $('playhead').style.left = (92 + t * scale) + 'px'; $('ptime').textContent = fmtT(t) + '.' + Math.floor((t % 1) * 10); }
-function showHook(){ const P = S.plan; if (!P || !P.hook) return; $('hookpv').innerHTML = P.hook.split('/').map(x => `<span>${esc(x.trim())}</span>`).join(''); }
+const endOf = v => isFinite(v.duration) && v.duration > 0 ? v.duration : total;   // the real video length once it's loaded
+let headAt = 0;
+function movePlayhead(t){ t = Math.max(0, Math.min(t, total)); headAt = t; $('playhead').style.left = (92 + t * scale) + 'px'; $('ptime').textContent = fmtT(t) + '.' + Math.floor((t % 1) * 10); }
+function showHook(){ const P = S.plan; if (!P || !P.hook) return; $('hookpv').innerHTML = P.hook.split('/').map(x => `<span>${esc(x.trim())}</span>`).join(''); $('hookpv').style.opacity = 1; }   // the hook text, shown until the finished reel plays
 // drag anywhere on the timeline to scrub (the video follows); let go to pin that spot for a note
 let scrub = null;
 const tAt = e => { const r = $('tracks').getBoundingClientRect(); return Math.max(0, Math.min(total, (e.clientX - r.left - 92) / scale)); };
-function scrubTo(t){
+function scrubTo(t, done){
   movePlayhead(t);
-  if (S.final) { const v = $('vid'); if (S.view !== 'final') showFinal(t, false); else v.currentTime = Math.min(t, total - 0.05); }
-  else { const w = where(t); if (w.src) lookAt(w.src, w.src_at); }   // before a render: show the raw footage at that spot
+  if (S.final) { const v = $('vid'); if (S.view !== 'final') showFinal(t, false); else v.currentTime = Math.max(0, Math.min(t, endOf(v) - 0.05)); }
+  else { const w = where(t); if (w.src) lookAt(w.src, w.src_at, !done); }   // before a render: show the raw footage at that spot
 }
+let scrubF = null, scrubT = 0;   // at most one seek per screen frame while dragging
+const scrubSoon = t => { scrubT = t; if (!scrubF) scrubF = requestAnimationFrame(() => { scrubF = null; if (scrub) scrubTo(scrubT); }); };
 $('tracks').addEventListener('pointerdown', e => {
   if (e.clientX - $('tracks').getBoundingClientRect().left < 92) return;
   const v = $('vid'); scrub = {wasPlaying: !v.paused && S.view === 'final'}; v.pause();
-  $('tracks').setPointerCapture(e.pointerId); $('tracks').classList.add('scrubbing'); scrubTo(tAt(e));
+  $('tracks').setPointerCapture(e.pointerId); $('tracks').classList.add('scrubbing'); scrubSoon(tAt(e));
 });
 $('tracks').addEventListener('pointermove', e => {
   const r = $('tracks').getBoundingClientRect(); $('hoverline').style.left = Math.max(92, e.clientX - r.left) + 'px';
-  if (scrub) scrubTo(tAt(e));
+  if (scrub) scrubSoon(tAt(e));
 });
-const endScrub = e => { if (!scrub) return; const t = tAt(e); $('tracks').classList.remove('scrubbing'); setPin(t);
+const endScrub = e => { if (!scrub) return; const t = tAt(e); $('tracks').classList.remove('scrubbing');
+  cancelAnimationFrame(scrubF); scrubF = null; scrubTo(t, true); setPin(t);
   if (scrub.wasPlaying) $('vid').play().catch(()=>{}); scrub = null; };
 $('tracks').addEventListener('pointerup', endScrub); $('tracks').addEventListener('pointercancel', endScrub);
 // keyboard: arrows = step 1 s (shift = 5 s). Space (tap = play/pause, hold = talk) lives in the VOICE section.
@@ -797,9 +814,12 @@ document.addEventListener('keydown', e => {
   const v = $('vid');
   if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { e.preventDefault(); const d = (e.shiftKey ? 5 : 1) * (e.code === 'ArrowRight' ? 1 : -1); const t = Math.max(0, Math.min(total, (S.view === 'final' ? v.currentTime : pinAt || 0) + d)); showFinal(t, false); setPin(t); }
 });
-$('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering && !scrub) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
+$('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering && !scrub) movePlayhead($('vid').currentTime); });
+$('vid').addEventListener('playing', () => { if (S.view === 'final') $('hookpv').style.opacity = 0; });
 $('playbtn').onclick = () => { const v = $('vid'); v.muted = false; v.currentTime = 0; v.play(); $('playbtn').classList.remove('on'); };
-window.addEventListener('resize', () => { if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); });
+let resizeF = null;   // rebuild once per frame, then put the playhead and the 📍 pin back where they were
+window.addEventListener('resize', () => { if (resizeF) return; resizeF = requestAnimationFrame(() => { resizeF = null;
+  if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); movePlayhead(headAt); setPin(pinAt); }); });
 
 // ---------- apply one event ----------
 function apply(e, animate){
@@ -841,7 +861,7 @@ function apply(e, animate){
   if (e.kind === 'output' && d.video && e.who === 'render') showResult(e);
   if (e.kind === 'output' && d.video) { const show = d.share || d.video;   // a local copy: the stored event keeps the full-quality path for Replay
     S.rendering = false; $('overlay').classList.remove('on'); S.final = show; S.view = 'final';
-    const v = $('vid'); $('empty').style.display = 'none'; v.src = '/media/' + show; v.controls = true; v.muted = true; v.loop = false;
+    const v = $('vid'); $('empty').style.display = 'none'; setMedia(show, true); v.controls = true; if (S.plan && S.plan.hook) $('hookpv').style.opacity = 1; v.muted = true; v.loop = false;
     $('vlabel').textContent = 'Finished · ' + show.split('/').pop(); v.play().catch(()=>{}); $('playbtn').classList.add('on');
   }
   if (e.who === 'qa' && d.done) { S.done = true; setLive('done'); lastCrew = null;
