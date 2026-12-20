@@ -96,6 +96,7 @@ if command -v claude >/dev/null && ask "Connect Metricool to Claude Code for sch
 fi
 
 say "Music"
+mkdir -p "$KIT/music"
 [ -f "$KIT/music/the-long-road.mp3" ] || echo "Download 'The Long Road' free from mixkit.co (search: the long road) and save it as $KIT/music/the-long-road.mp3"
 
 say "Final check"
