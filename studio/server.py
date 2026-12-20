@@ -1,6 +1,6 @@
 """CrushReel Studio server: shows the robots' live work in the browser.
 Runs only on this Mac (127.0.0.1). Usage: server.py [port]"""
-import json, os, re, sys, time, mimetypes, secrets, subprocess
+import json, math, os, re, sys, time, mimetypes, secrets, subprocess, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -14,6 +14,8 @@ KIT = os.path.dirname(HERE)
 OUT = os.path.join(REEL, 'out')
 sys.path.insert(0, os.path.join(KIT, 'scripts')); from ev import emit
 _health = {'t': 0, 'data': None}
+_notes_lock = threading.Lock()      # two Sends at once must not overwrite each other
+_airdrop = {'proc': None, 'lock': threading.Lock()}   # only one AirDrop window at a time
 
 
 def health():
@@ -49,6 +51,15 @@ function run(argv) {
   $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(180));
   return 'ok';
 }'''
+
+
+def num(v, whole=False):
+    """A note's time or clip number: a real number, or None (so wait-notes.sh can always print it)."""
+    if isinstance(v, bool): return None
+    try: f = float(v)
+    except (TypeError, ValueError): return None
+    if not math.isfinite(f) or f < 0: return None
+    return int(f) if whole else round(f, 2)
 
 
 def lines_for(clip):
@@ -95,17 +106,29 @@ class H(BaseHTTPRequestHandler):
             n = int(self.headers.get('Content-Length', 0))
             if n > 100000: return self.send(413, '{"error":"too big"}')
             d = json.loads(self.rfile.read(n))
-            notes = [{'text': str(x.get('text', ''))[:2000].strip(), 'at': x.get('at'), 'clip': x.get('clip'), 'src': str(x.get('src') or '')[:80], 'src_at': x.get('src_at')}
-                     for x in d.get('notes', [])[:50] if str(x.get('text', '')).strip()]
+            notes = [{'text': str(x.get('text', ''))[:2000].strip(), 'at': num(x.get('at')), 'clip': num(x.get('clip'), True), 'src': str(x.get('src') or '')[:80], 'src_at': num(x.get('src_at'))}
+                     for x in d.get('notes', [])[:50] if isinstance(x, dict) and str(x.get('text', '')).strip()]
         except Exception:
             return self.send(400, '{"error":"bad notes"}')
         if not notes: return self.send(400, '{"error":"no notes"}')
         os.makedirs(NOTES, exist_ok=True)
-        tmp = f'{NOTES}/.pending.tmp'
-        json.dump({'project': d.get('project'), 'notes': notes, 'sent': time.time()}, open(tmp, 'w'), indent=1)
-        os.replace(tmp, f'{NOTES}/pending.json')
-        emit('connor', 'notes', f'Sent {len(notes)} note' + ('s' if len(notes) > 1 else '') + ' for the next version', notes=notes)
-        self.send(200, json.dumps({'ok': True, 'count': len(notes)}))
+        pending, tmp, waiting = f'{NOTES}/pending.json', f'{NOTES}/.pending.tmp', []
+        project = str(d.get('project'))[:200] if d.get('project') is not None else None
+        with _notes_lock:
+            # notes not picked up yet by wait-notes.sh: add the new ones after them instead of overwriting
+            try:
+                old = json.load(open(pending))
+                waiting = [x for x in old.get('notes', []) if isinstance(x, dict)]
+                project = project or old.get('project')
+            except FileNotFoundError: pass
+            except Exception: waiting = []
+            with open(tmp, 'w') as f:
+                json.dump({'project': project, 'notes': (waiting + notes)[:200], 'sent': time.time()}, f, indent=1)
+            os.replace(tmp, pending)
+        msg = f'Sent {len(notes)} note' + ('s' if len(notes) > 1 else '') + ' for the next version'
+        if waiting: msg += f' (added to the {len(waiting)} already waiting)'
+        emit('connor', 'notes', msg, notes=notes)
+        self.send(200, json.dumps({'ok': True, 'count': len(notes), 'added': bool(waiting), 'total': len(waiting) + len(notes)}))
 
     def allowed(self):
         ok_origin = self.headers.get('Origin') in (None, f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}')
@@ -126,7 +149,13 @@ class H(BaseHTTPRequestHandler):
             elif act == 'copy':
                 subprocess.run(['pbcopy'], input=p, text=True, timeout=5)
             elif act == 'airdrop':
-                pr = subprocess.Popen(['osascript', '-l', 'JavaScript', '-e', AIRDROP_JXA, p], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                with _airdrop['lock']:   # close the last AirDrop window first, so old ones don't pile up for 180 s each
+                    old = _airdrop['proc']
+                    if old and old.poll() is None:
+                        old.kill()
+                        try: old.wait(timeout=2)
+                        except subprocess.TimeoutExpired: pass
+                    pr = _airdrop['proc'] = subprocess.Popen(['osascript', '-l', 'JavaScript', '-e', AIRDROP_JXA, p], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
                 try:
                     out = pr.communicate(timeout=1.5)[0].strip()   # 'no' comes back at once; 'ok' keeps the AirDrop window open
                     if out != 'ok':
@@ -166,15 +195,19 @@ class H(BaseHTTPRequestHandler):
             return self.send(404, '{"error":"not found"}')
         size = os.path.getsize(p); ctype = mimetypes.guess_type(p)[0] or 'application/octet-stream'
         rng = self.headers.get('Range'); start, end = 0, size - 1
-        if rng and (m := re.match(r'bytes=(\d*)-(\d*)', rng)):
-            if m[1]: start = int(m[1])
-            if m[2]: end = min(int(m[2]), size - 1)
-            elif not m[1]: start = max(0, size - int(m[2] or 0))
-        end = min(end, start + 8 * 1024 * 1024 - 1)  # send video in 8 MB pieces
-        self.send_response(206 if rng else 200)
+        m = re.match(r'\s*bytes=(\d*)-(\d*)\s*$', rng or '')
+        part = bool(m and (m[1] or m[2]))   # no Range (or one we can't read) = the whole file with 200
+        if part:
+            if m[1]: start = int(m[1]); end = min(int(m[2]), size - 1) if m[2] else size - 1
+            else: start = max(0, size - int(m[2]))   # bytes=-500 = the last 500 bytes
+            if start >= size or start > end:   # asks for bytes past the end
+                self.send_response(416); self.send_header('Content-Range', f'bytes */{size}')
+                self.send_header('Content-Length', '0'); self.end_headers(); return
+            end = min(end, start + 8 * 1024 * 1024 - 1)  # send video in 8 MB pieces (range replies only)
+        self.send_response(206 if part else 200)
         self.send_header('Content-Type', ctype); self.send_header('Accept-Ranges', 'bytes')
         self.send_header('Content-Length', str(end - start + 1)); self.send_header('Cache-Control', 'no-store')
-        if rng: self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+        if part: self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
         self.end_headers()
         try:
             with open(p, 'rb') as f:
