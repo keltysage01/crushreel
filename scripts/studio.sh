@@ -2,6 +2,7 @@
 # Open CrushReel Studio: a live view of the robots editing. Usage: studio.sh [--new]  (--new clears the old feed)
 source "$(dirname "$0")/env.sh"
 mkdir -p "$REEL/.studio"
+[ "$1" = --new ] && python3 -I "$KIT/scripts/sessions.py" archive >/dev/null 2>&1   # keep every reel openable later
 [ "$1" = --new ] && : > "$REEL/.studio/events.jsonl"
 PORT=4747
 if ! curl -s -o /dev/null "http://127.0.0.1:$PORT/api/ping"; then

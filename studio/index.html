@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CrushReel Studio</title>
+<title>CrushReel Editor</title>
 <!--
   ============================================================================
   CRUSHREEL STUDIO: HOW TO CHANGE THIS PAGE
@@ -19,10 +19,40 @@
   ============================================================================
 -->
 <script>
+// ===== ICONS (Lucide, MIT) + LOGO, same as the Trial Reels page =====
+const IP = { check:'<path d="M20 6 9 17l-5-5"/>', x:'<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  pen:'<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
+  trash:'<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+  pin:'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  mic:'<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+  vol:'<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/>',
+  phone:'<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/>',
+  folder:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  copy:'<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>' };
+const ic = n => `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IP[n] || ''}</svg>`;
+function studioLogo(){
+  const wa = 5 * 14.2, wb = 4 * 14.6, x0 = 50, x1 = x0 + wa + 1.5, end = x1 + wb;
+  return `<svg class="lock" viewBox="0 0 ${Math.ceil(end + 14)} 50" height="30" role="img" aria-label="CrushReel">
+  <defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#8fb8d8"/><stop offset="1" stop-color="#7fc8a0"/></linearGradient></defs>
+  <g fill="none" stroke="var(--text)" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M30.5 36.72A17 17 0 1 1 35.93 31.75" stroke-width="2.4"/><circle cx="30.5" cy="36.72" r="1.5" fill="var(--text)" stroke="none"/><circle cx="35.93" cy="31.75" r="1.5" fill="var(--text)" stroke="none"/>
+    <circle cx="22" cy="22" r="13.6" stroke-width="1" stroke-opacity=".35"/>
+    <g class="spin"><circle cx="22" cy="22" r="12.4" stroke="url(#lg)" stroke-width="3.4"/><circle cx="22" cy="22" r="10.2" fill="var(--bg)" stroke-width="1.5"/>
+      ${[0,60,120,180,240,300].map(d => { const r = d * Math.PI / 180; return `<circle cx="${(22 + 6.3 * Math.cos(r)).toFixed(2)}" cy="${(22 + 6.3 * Math.sin(r)).toFixed(2)}" r="1.8" fill="var(--text)" fill-opacity=".12" stroke-width="1.2"/>`; }).join('')}
+      <circle cx="22" cy="22" r="2.8" fill="var(--text)" stroke="none"/><path d="M22 22L30.2 13.8" stroke-width="2"/><rect x="28.4" y="9.2" width="4.6" height="7.6" rx="2.3" transform="rotate(45 30.7 13)" fill="var(--text)" stroke="none"/></g></g>
+  <path d="M19 34.6C26 34.6 30.5 34.6 33.4 36.4C37.5 39 42 42.5 ${x0} 42.5L${end} 42.5c4.2 0 6.2-2.6 6.2-5.6c0-2.6-1.8-4.4-3.8-4.4m3.8 4.4l1.6-2.6" fill="none" stroke="url(#lg)" stroke-width="1.7" stroke-linecap="round"/>
+  <text x="${x0}" y="31" textLength="${wa}" lengthAdjust="spacingAndGlyphs" fill="var(--text)">CRUSH</text><text x="${x1}" y="31" textLength="${wb}" lengthAdjust="spacingAndGlyphs" fill="url(#lg)">REEL</text></svg><span class="lsub">Editor</span>`;
+}
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-ic]').forEach(el => el.outerHTML = ic(el.dataset.ic));
+  const L = document.getElementById('slogo'); if (L) L.innerHTML = studioLogo();
+  const p = document.getElementById('pin'); if (p && !p.querySelector('svg')) p.insertAdjacentHTML('afterbegin', ic('pin'));
+});
+
 const SETTINGS = {
-  title: 'CRUSH<b>REEL</b> STUDIO',
+  title: 'CRUSH<b>REEL</b> EDITOR',
   // colors (any CSS color)
-  theme: { bg:'#0c0e11', panel:'#14171c', panel2:'#1a1e24', line:'#262b33', text:'#e7eaee', dim:'#8b939e', faint:'#555d68',
+  theme: { bg:'#05202a', panel:'#0b3140', panel2:'#124556', line:'rgba(240,234,222,.12)', text:'#F0EADE', dim:'rgba(240,234,222,.64)', faint:'rgba(240,234,222,.36)',
            warn:'#ffc247', err:'#ff5a5f', note:'#ffd23f' },
   // panel sizes in pixels
   layout: { binWidth:300, feedWidth:400, timelineHeight:250, robotBarHeight:84 },
@@ -34,14 +64,14 @@ const SETTINGS = {
     hook:    { name:'Hook bot',    color:'#ff5fa2', idle:'Waiting to write the hook' },
     rules:   { name:'Rules bot',   color:'#3ddc97', idle:"Holding Connor's rules" },
     music:   { name:'Music bot',   color:'#7b8cff', idle:'Waiting for the emotional beat' },
-    render:  { name:'Render bot',  color:'#b17dff', idle:'Waiting for a timeline' },
+    render:  { name:'Video bot',   color:'#b17dff', idle:'Waiting to make the video' },
     qa:      { name:'QA bot',      color:'#2ed3c6', idle:'Waiting for a finished reel' },
     connor: { name:'Connor',     color:'#ffd23f', idle:'' },   // your own notes in the feed
   },
   // words on the page
-  labels: { bin:'Media bin', transcript:'Transcript', viewer:'Viewer', feed:'Robot feed', timeline:'Timeline', notes:'Your notes',
-            send:'Make the next version', notePlaceholder:'Say or type a change, e.g. "start the music later"',
-            pinHint:'Click the timeline to point at a moment', waiting:'Waiting for the robots' },
+  labels: { bin:'Your clips', transcript:'What was said', viewer:'Viewer', feed:'What the robots did', timeline:'Timeline', notes:'Your notes',
+            send:'Generate', notePlaceholder:'Or type it here, like: start the music later',
+            pinHint:'', waiting:'Waiting for the robots' },
   maxVersions: 3,
   // voice: hold Space (or the big button) and talk. Commands move the screen; anything else becomes a note you can keep, edit or delete.
   voice: { speak:true,              // robots talk back out loud (only after you've used the voice tools)
@@ -52,17 +82,20 @@ const SETTINGS = {
            holdDelay:250,           // ms you must hold Space before it listens (a quick tap still plays/pauses)
            keepAfter:4000,          // ms before a new note is kept automatically
            labels: { hold:'Hold to talk', holdHint:'or hold Space', holdOn:'Let go when done', holdLatched:'Tap to finish', listening:'Listening… let go when done', latched:'Listening… tap to finish',
-                     always:'Always listening', alwaysOn:'Always listening: on', idle:'Hold the button (or Space) and say a note or a command',
+                     always:'Always listening', alwaysOn:'Always listening: on', idle:'Hold the button and say the change',
                      heard:'Working on it…', nothing:"Didn't catch that. Hold, talk, then let go.", talking:'is talking', stop:'Stop',
                      keep:'Keep', edit:'Edit', del:'Delete', kept:'Kept', chipsHint:'Say it or tap it:', noMic:'Voice needs Chrome (or press Fn twice for Mac dictation)' },
            // the command buttons under the listening strip (say = what tapping it does, same as saying it)
-           chips: [ {label:'▶ Play', say:'play'}, {label:'⏸ Pause', say:'pause'}, {label:'📍 Go to 0:38', ask:'time'}, {label:'🎞 Clip 3', ask:'clip'},
-                    {label:'⏭ Next clip', say:'next clip'}, {label:'↶ Undo', say:'undo'}, {label:'🔊 Read my notes', say:'read my notes'}, {label:'➜ Send notes', say:'send my notes'} ] },
+           chips: [ {label:'Play', say:'play'}, {label:'Pause', say:'pause'}, {label:'Go to 0:38', ask:'time'}, {label:'Clip 3', ask:'clip'},
+                    {label:'Next clip', say:'next clip'}, {label:'Undo', say:'undo'}, {label:'Read my notes', say:'read my notes'}, {label:'Send notes', say:'send my notes'} ] },
   // robot fun: how long a robot keeps working after its last step, and the flying handoff dots
   crew: { busyFor:3500, handoffs:true, cheer:true },
   typingSpeed: 18,   // ms per step when robot messages type out (lower = faster)
+  // fonts (the logo keeps Barlow Condensed)
+  fonts: { display:'"Archivo",-apple-system,sans-serif', body:'"DM Sans",-apple-system,sans-serif' },
 };
 </script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Archivo:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* ===== STYLE (colors come from SETTINGS.theme) ===== */
 :root{
@@ -70,7 +103,7 @@ const SETTINGS = {
   --prep:#4da3ff; --story:#ff8a3d; --rules:#3ddc97; --render:#b17dff; --qa:#2ed3c6; --warn:#ffc247; --err:#ff5a5f;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;overflow:hidden}
+html,body{height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Manrope",-apple-system,BlinkMacSystemFont,sans-serif;overflow:hidden;font-feature-settings:'tnum' 1}
 .app{display:grid;grid-template-rows:46px var(--robotBar,84px) 1fr var(--timelineH,250px);height:100vh}
 /* top bar */
 .top{display:flex;align-items:center;gap:14px;padding:0 16px;background:var(--panel);border-bottom:1px solid var(--line)}
@@ -162,6 +195,21 @@ button:hover{border-color:var(--faint)}
 .empty b{color:var(--dim);font-size:14px}
 .hookpv{position:absolute;left:0;right:0;top:22.4%;display:flex;flex-direction:column;align-items:center;gap:4px;z-index:2;pointer-events:none;opacity:0;transition:opacity .4s}
 .hookpv span{background:#000;color:#fff;font-weight:600;font-size:clamp(12px,2.1vh,22px);padding:.2em .55em;border-radius:.3em}
+.howto{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:rgba(255,255,255,.02);font-size:12px;line-height:1.45}
+.howto .hh{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.howto .hh b{font-size:12.5px}.howto .hh button{font-size:10.5px;padding:2px 8px}
+.howto ol{margin:0;padding-left:18px;display:grid;gap:5px;color:var(--dim)}.howto li b{color:var(--text)}.howto i{color:var(--text);font-style:normal;background:rgba(255,255,255,.06);padding:0 4px;border-radius:4px}
+.howto.off{display:none}.howto .htip{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--dim)}.howto code{font:600 11.5px ui-monospace,Menlo,monospace;color:var(--text);background:rgba(255,255,255,.07);padding:1px 5px;border-radius:4px}
+.fixing{position:absolute;left:12px;right:12px;bottom:12px;z-index:30;display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:rgba(8,10,14,.86);border:1px solid var(--story);box-shadow:0 0 0 4px rgba(255,138,61,.12);backdrop-filter:blur(6px)}
+.fixing.on{display:flex;animation:fxin .3s ease-out}
+@keyframes fxin{from{opacity:0;transform:translateY(12px)}}
+.fx-h{display:flex;align-items:center;gap:8px;font-size:13px}.fx-h b{flex:1}.fx-h span:last-child{font-variant-numeric:tabular-nums;color:var(--dim);font-size:12px}
+.fx-dot{width:9px;height:9px;border-radius:50%;background:var(--story);animation:fxp 1s ease-in-out infinite}@keyframes fxp{50%{opacity:.3;transform:scale(.7)}}
+.fx-list{display:grid;gap:4px;max-height:120px;overflow:auto}.fx-list div{display:flex;gap:8px;font-size:12px;align-items:baseline}.fx-list b{flex:none;font-variant-numeric:tabular-nums;color:var(--story);min-width:34px}
+.fx-list div.go::after{content:'working';margin-left:auto;font-size:10px;color:var(--story);letter-spacing:.06em;text-transform:uppercase}
+.fx-bar{height:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}.fx-bar i{display:block;height:100%;width:35%;background:var(--story);animation:fxbar 1.4s ease-in-out infinite}@keyframes fxbar{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.fx-s{font-size:11.5px;color:var(--dim)}
+.nmk.hot span{animation:fxp 1s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.fx-dot,.fx-bar i,.nmk.hot span{animation:none}}
 .overlay{position:absolute;inset:0;z-index:4;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(8,6,14,.55);backdrop-filter:blur(2px)}
 .overlay.on{display:flex}
 .overlay .big{font:800 36px ui-monospace,Menlo,monospace;color:var(--render)}
@@ -387,27 +435,175 @@ button:hover{border-color:var(--faint)}
   .chips button{padding:6px 11px;font-size:13px}
   .vcard .btns button{padding:8px 14px;font-size:14px}
 }
+
+.say{border:1px solid rgba(143,195,234,.35);border-radius:12px;padding:10px 12px;background:linear-gradient(rgba(143,195,234,.10),rgba(143,195,234,.04))}
+.sayh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}.sayh b{font-size:13px}.sayh span{font-size:11.5px;color:#8fc3ea;font-weight:700}
+.saytabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}.saytabs button{font-size:11.5px;padding:4px 10px;border-radius:999px;position:relative}
+.saytabs button.on{background:#8fc3ea;color:#05202a;border-color:#8fc3ea}.saytabs button i{position:absolute;top:-2px;right:-2px;width:8px;height:8px;border-radius:50%;background:#f57d33;border:2px solid var(--bg)}
+.saylist{display:grid;gap:5px}.sayl{display:flex;align-items:center;gap:8px;text-align:left;width:100%;padding:8px 10px;font-size:12.5px;font-weight:600;background:rgba(5,32,42,.55);border-color:rgba(240,234,222,.14)}
+.sayl svg.i{color:#8fc3ea;margin:0}.sayl:hover{border-color:#8fc3ea;background:rgba(143,195,234,.14)}
+.sayfoot{margin-top:8px;font-size:11px;color:var(--dim)}
+.nband{position:absolute;top:22px;bottom:0;background:rgba(255,210,63,.16);border-left:2px solid var(--note);border-right:2px solid var(--note);z-index:4;pointer-events:none}
+.nband.pending{background:rgba(143,195,234,.22);border-color:#8fc3ea}.nband b{position:absolute;top:2px;left:4px;font:700 10.5px ui-monospace,Menlo,monospace;color:#05202a;background:#8fc3ea;padding:1px 5px;border-radius:4px;white-space:nowrap}
+.fxi{opacity:0;animation:fxpop .35s ease-out forwards}.fxi i{display:inline-flex;color:#86d3a6;margin-right:4px}.fxi i svg.i{margin:0}
+@keyframes fxpop{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:none}}
+.fx-learn{font-size:11.5px;color:#86d3a6;font-weight:700}
+.nband.hot{background:rgba(245,125,51,.22);border-color:#f57d33;animation:fxp 1s ease-in-out infinite}
+.learned{font-size:11.5px;color:var(--dim);display:flex;gap:6px;align-items:center}.learned b{color:#86d3a6}.learned svg.i{color:#86d3a6}
+@media (prefers-reduced-motion: reduce){.fxi{animation:none;opacity:1}.nband.hot{animation:none}}
+/* ===== BRAND SKIN (matches the Trial Reels page) ===== */
+body{background:radial-gradient(1200px 600px at 0% -20%,rgba(42,90,126,.35),transparent 60%),var(--bg)}
+svg.i{width:1.1em;height:1.1em;vertical-align:-.2em;flex:none}button svg.i{margin-right:.4em}.pin svg.i{margin-right:.3em;color:var(--story)}
+.top{background:rgba(5,32,42,.92);border-bottom:1px solid rgba(240,234,222,.14)}
+.logo{display:flex;align-items:center;gap:8px}.logo .lock{display:block;overflow:visible}.logo .lock text{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;font-size:27px;letter-spacing:.04em}
+.logo .spin{transform-origin:22px 22px;transform-box:view-box;animation:lspin 8s linear infinite}@keyframes lspin{to{transform:rotate(360deg)}}
+.logo .lsub{font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);border-left:1px solid var(--line);padding-left:8px}
+button{background:linear-gradient(#1c5468,#164758);border:1px solid rgba(240,234,222,.2);border-radius:8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.4);font-weight:600}
+button:hover{background:linear-gradient(#236178,#1a5266);border-color:rgba(240,234,222,.34)}
+button:focus-visible{outline:2px solid #8fc3ea;outline-offset:2px}
+button.send,#send{background:linear-gradient(#f57d33,#e0601a);border:1px solid #b8480c;color:#1b0c02;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 0 #9a3d0b;font-weight:800}
+button.send:disabled,#send:disabled{background:#2a4a55;border-color:rgba(240,234,222,.15);color:var(--faint);box-shadow:none}
+.hold{border-radius:12px}
+.bot{background:linear-gradient(var(--panel2),var(--panel));border-color:rgba(240,234,222,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+.chip{border-radius:999px}
+.howto{background:#f3ecdf;color:#0c2a33;border:none;box-shadow:0 10px 24px -14px rgba(0,0,0,.7)}.howto ol{color:#41545a}.howto li b,.howto .hh b{color:#0c2a33}
+.howto i{background:rgba(0,35,47,.08);color:#0c2a33}.howto .htip{color:#41545a;border-top-color:rgba(0,35,47,.15)}.howto code{background:#0c2a33;color:#f3ecdf}
+.howto .hh button{background:#0c2a33;color:#f3ecdf;border-color:#0c2a33;box-shadow:none}
+/* ===== FRESH LOOK: the same look as the Content Generator page, and one clear path:
+   1 Pick the Part, 2 Say the Change, 3 Generate. Everything else is behind "More" (body.more). ===== */
+html,body{font-family:var(--fb,"DM Sans"),-apple-system,BlinkMacSystemFont,sans-serif;font-size:15px}
+body:not(.more) .more-only{display:none!important}
+.app{grid-template-rows:64px var(--robotBar,84px) 1fr var(--timelineH,250px)}
+body:not(.more) .app{grid-template-rows:64px auto 1fr 260px}
+body:not(.more) .main{grid-template-columns:1fr minmax(380px,460px)}
+.top{gap:16px;padding:0 20px}
+.topx{display:flex;align-items:center;gap:10px}
+.proj b{font:700 17px var(--fd)}
+.morebtn{min-height:44px;padding:0 22px;font-size:16px;font-weight:700;border-radius:999px;margin-left:auto}
+.feed .notes{gap:14px;padding:20px 20px 24px;background:var(--panel);border-top:none}
+body:not(.more) .feed .notes{flex:1}
+.q{font:800 32px/1.08 var(--fd);letter-spacing:-.02em;color:var(--text);margin:0 0 2px}
+.pstep{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;padding:16px;border-radius:16px;background:rgba(0,0,0,.18);border:1px solid var(--line);transition:border-color .2s,background .2s,box-shadow .2s}
+.pstep .pn{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:800 20px/1 var(--fd);background:rgba(240,234,222,.1);color:var(--text)}
+.pstep .pb{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pstep .pb > b{font:700 21px/1.15 var(--fd)}
+.pstep .pb > small{font-size:15px;color:var(--dim);line-height:1.4;margin-top:-6px}
+.pstep.cur{border-color:#f57d33;background:rgba(245,125,51,.08);box-shadow:0 0 0 4px rgba(245,125,51,.10)}
+.pstep.cur .pn{background:linear-gradient(#f57d33,#e0601a);color:#1b0c02}
+.pstep.done .pn{background:#86d3a6;color:#06222c}
+.pin{font:700 15px var(--fb);padding:8px 14px;border-radius:999px;align-self:flex-start}
+.vrow{flex-direction:column}
+.hold{min-height:64px;min-width:0;width:100%;font-size:19px;border-radius:14px}
+.strip{min-height:52px}.words{font-size:15px}
+.notes .row{align-items:stretch}
+.notes textarea{height:56px;font-size:16px;border-radius:12px;padding:10px 12px}
+#addnote{min-height:56px;padding:0 18px;font-size:16px}
+.nlist{max-height:180px}.nitem{font-size:15px;padding:8px 10px}.nitem b{font-size:13px}.nitem button{font-size:16px;padding:0 8px}
+#send{min-height:66px;font-size:20px;border-radius:14px;width:100%}
+.nver{font-size:14px;color:var(--dim);margin-left:0}
+.vcard{font-size:15px}.vcard .btns button{font-size:14px;padding:8px 14px}
+.empty{font-size:15px}.empty b{font:700 22px var(--fd);color:var(--text)}
+.tline .ph{font-size:12.5px}
+body:not(.more) .tline .ph::after{content:'Step 1: drag across the part you want to change';margin-left:12px;color:#f57d33;letter-spacing:.02em;text-transform:none;font-weight:700;font-size:14px}
+.result .acts button{font-size:14px;padding:8px 12px}.saved{font-size:15px}
+.fx-h{font-size:15px}.fx-list div{font-size:14px}.fx-s{font-size:13.5px}
+/* fit all 3 steps: compact cards, the listening strip only while listening, Generate pinned to the bottom */
+.feed .notes{gap:10px;padding:14px 16px 0}
+.q{font-size:28px;margin:4px 0 0}
+.pstep{padding:12px 14px;gap:12px}.pstep .pb{gap:8px}.pstep .pb > small{font-size:14px;margin-top:-5px}
+body:not(.more) .strip:not(.on):not(.talk){display:none}
+#ps3{position:sticky;bottom:0;z-index:3;margin:0 -16px;border-radius:16px 16px 0 0;border-bottom:none;background:linear-gradient(#0f3b4b,#0b3140);box-shadow:0 -14px 24px -12px rgba(0,0,0,.6)}
+#ps3.cur{background:linear-gradient(#173c45,#0f3440)}
+body:not(.more) .result{padding:10px 16px;gap:6px}
+body:not(.more) .result .acts button{padding:6px 10px}
+.playbtn{bottom:66px;font-size:15px;padding:10px 18px}   /* above the video controls */
+@media (max-width:860px){   /* phone and iPad: the video, then the timeline, then the 3 steps */
+  body:not(.more) .app{display:flex;flex-direction:column}
+  body:not(.more) .main{display:contents}
+  body:not(.more) .viewer{order:2}
+  body:not(.more) .tline{order:3}
+  body:not(.more) .feed{order:4;height:auto;border-left:none}
+  .top{padding:8px 12px}.q{font-size:28px}
+  body:not(.more) .tline .ph::after{content:'Step 1: drag across a part'}
+}
+@media (max-width:560px){ .logo .lsub{display:none} .proj b{font-size:15px} .pstep{grid-template-columns:36px minmax(0,1fr);padding:14px}.pstep .pn{width:36px;height:36px;font-size:17px} }
+
+/* ===== THE CREW: the robots stay on screen, and the ones working stand out ===== */
+.robots{gap:10px;padding:12px 16px}
+.bot{padding:10px 12px;border-radius:14px;gap:12px;transition:transform .35s cubic-bezier(.2,.9,.3,1.3),opacity .35s,border-color .3s,box-shadow .3s}
+.av{width:52px;height:52px}.av svg{width:44px;height:44px}
+.av .ring{-webkit-mask:radial-gradient(circle,transparent 23px,#000 24px);mask:radial-gradient(circle,transparent 23px,#000 24px)}
+.bot .nm{font:800 14px/1.1 var(--fd)}
+.bot .task{font-size:13px;line-height:1.3;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.robots.busy .bot:not(.active):not(.cheer){opacity:.5}
+.bot.active{transform:translateY(-3px);background:linear-gradient(color-mix(in srgb,var(--c) 16%,var(--panel2)),var(--panel));box-shadow:0 0 0 1px var(--c) inset,0 10px 28px -10px var(--c)}
+.bot.active .task{color:var(--text)}
+.bot.active .av svg{animation:botwork .9s ease-in-out infinite}
+@keyframes botwork{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-3px) rotate(-6deg)}75%{transform:translateY(-1px) rotate(6deg)}}
+.crewline{display:none;grid-column:1/-1;font:700 15px var(--fb);color:var(--text);padding:0 2px 2px;align-items:center;gap:8px}
+.robots.busy .crewline{display:flex}
+.crewline i{width:9px;height:9px;border-radius:50%;background:var(--rules);box-shadow:0 0 0 0 var(--rules);animation:livepulse 1.4s infinite}
+@keyframes livepulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--rules) 70%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
+body:not(.more) .bot .side,body:not(.more) .bot .dots{display:none}
+body:not(.more) .robots{padding:10px 16px;gap:8px}
+body:not(.more) .bot{padding:8px 10px;gap:8px}
+body:not(.more) .av{width:44px;height:44px}body:not(.more) .av svg{width:38px;height:38px}
+body:not(.more) .av .ring{-webkit-mask:radial-gradient(circle,transparent 19px,#000 20px);mask:radial-gradient(circle,transparent 19px,#000 20px)}
+.bot .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:not(.more) .bot .task{-webkit-line-clamp:1}
+@media (prefers-reduced-motion:reduce){.bot.active .av svg,.crewline i{animation:none}}
+@media (max-width:860px){ .bot{flex:0 0 200px}.av{width:44px;height:44px}.av svg{width:38px;height:38px} .crewline{position:sticky;left:0;flex:0 0 100%} }
+
+/* ===== CALM: one accent (orange), quiet everything else ===== */
+/* robots: no rainbow. Idle ones are quiet; only a working robot shows its color */
+body:not(.more) .robots{background:transparent;border-bottom:1px solid rgba(240,234,222,.08)}
+body:not(.more) .bot{background:transparent;border-color:transparent;box-shadow:none}
+body:not(.more) .bot .nm{color:var(--dim)}
+body:not(.more) .bot .task{color:var(--faint)}
+body:not(.more) .bot .av svg{filter:saturate(.35) brightness(.85)}
+body:not(.more) .bot.active,body:not(.more) .bot.cheer{background:linear-gradient(color-mix(in srgb,var(--c) 14%,transparent),transparent);border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+body:not(.more) .bot.active .nm{color:var(--c)}body:not(.more) .bot.active .task{color:var(--text)}
+body:not(.more) .bot.active .av svg{filter:none}
+body:not(.more) .robots.busy .bot:not(.active):not(.cheer){opacity:.45}
+/* the steps: nothing covers anything; the panel scrolls if it has to */
+body:not(.more) .feed .notes{overflow-y:auto;padding-bottom:16px}
+#ps3{position:static;margin:0;border-radius:16px;border-bottom:1px solid var(--line);box-shadow:none;background:rgba(0,0,0,.18)}
+#ps3.cur{background:rgba(245,125,51,.08)}
+.pstep:not(.cur) .pb > small{display:none}
+.pstep:not(.cur){padding:10px 14px}
+.pstep.done{border-color:rgba(134,211,166,.35)}
+/* the video: no label on top of the picture, a quiet play button */
+body:not(.more) .vlabel{display:none}
+.playbtn{left:50%;transform:translateX(-50%);bottom:66px;padding:12px 20px;border-radius:999px;font:700 15px var(--fb);background:rgba(6,20,26,.72);color:#fff;border:1px solid rgba(255,255,255,.25);box-shadow:0 8px 24px rgba(0,0,0,.4);backdrop-filter:blur(8px)}
+.playbtn{white-space:nowrap}.playbtn:hover{background:rgba(6,20,26,.9)}
+/* saved bar: plain, not loud */
+body:not(.more) .result .acts button,body:not(.more) .result .acts .air{background:transparent;color:var(--text);border:1px solid rgba(240,234,222,.22);box-shadow:none;border-radius:999px}
+body:not(.more) .result .acts button:hover{border-color:var(--text)}
+body:not(.more) .result .saved{color:var(--dim)}
 </style>
 </head>
 <body>
 <div class="app">
   <div class="top">
-    <div class="logo">CRUSH<b>REEL</b> STUDIO</div>
+    <div class="logo" id="slogo"></div>
     <div class="sep"></div>
-    <div class="proj">Project <b id="pname">waiting for clips</b></div>
-    <span class="chip" id="pfmt">no format yet</span>
-    <div class="vers" id="vers">Version <i></i><i></i><i></i></div>
+    <div class="proj"><b id="pname">waiting for clips</b></div>
+    <span class="chip more-only" id="pfmt">no format yet</span>
+    <div class="vers more-only" id="vers">Version <i></i><i></i><i></i></div>
     <div class="grow"></div>
+    <div class="topx more-only">
     <button id="setupbtn" title="Check that every tool crushreel needs is installed"><span class="hdot" id="hdot"></span>Setup</button>
-    <button id="vmode" title="Hold to talk (or hold Space). Click to jump to the voice tools.">🎙 Talk</button>
-    <button id="replay" title="Watch this session again from the start">⟲ Replay session</button>
+    <button id="vmode" title="Hold to talk (or hold Space). Click to jump to the voice tools."><i data-ic="mic"></i>Talk</button>
+    <button id="replay" title="Watch this video being made again, from the start">⟲ Watch it again</button>
     <div class="live" id="live"><span class="dot"></span><span id="livet">IDLE</span></div>
     <div class="clock" id="clock">0:00</div>
+    </div>
+    <button class="morebtn" id="morebtn" aria-expanded="false"><span>More</span></button>
   </div>
   <div class="setup" id="setup"><h4>Setup checklist <button id="hrecheck">Check again</button></h4><div id="hlist">Checking…</div></div>
   <div class="robots" id="robots"></div>
   <div class="main">
-    <div class="panel left">
+    <div class="panel left more-only">
       <div>
         <div class="ph">Media bin <span class="n" id="nclips">0 clips</span></div>
         <div class="bin" id="bin"></div>
@@ -422,37 +618,52 @@ button:hover{border-color:var(--faint)}
         <div class="vlabel" id="vlabel">Viewer</div>
         <video id="vid" playsinline muted></video>
         <div class="hookpv" id="hookpv"></div>
-        <div class="empty" id="empty"><b>Waiting for the robots</b>Run <code>/crushreel</code> in the terminal.<br>Everything they do shows up here live.</div>
-        <div class="overlay" id="overlay"><div class="scan" id="scan"></div><div class="sub" id="ovsub">Rendering</div><div class="big" id="ovpct">0%</div></div>
+        <div class="empty" id="empty"><b>Waiting for the robots</b>Ask in Claude Code, for example:<br><code>/crushreel find today’s videos and make a reel</code><br>No uploading: the robots get the clips themselves. Everything they do shows up here live.</div>
+        <div class="fixing" id="fixing"><div class="fx-h"><span class="fx-dot"></span><b id="fxh">Robots are on it</b><span id="fxt">0:00</span></div><div class="fx-list" id="fxlist"></div><div class="fx-learn" id="fxlearn"></div><div class="fx-bar"><i></i></div><div class="fx-s" id="fxs">Story bot is reading your notes…</div></div>
+        <div class="overlay" id="overlay"><div class="scan" id="scan"></div><div class="sub" id="ovsub">Making the video</div><div class="big" id="ovpct">0%</div></div>
         <button class="playbtn" id="playbtn">▶ Play with sound</button>
       </div>
     </div>
     <div class="panel feed">
-      <div class="ph">Robot feed <span class="n" id="nev">0 steps</span></div>
-      <div class="proof" id="proof"></div>
+      <div class="ph more-only">Robot feed <span class="n" id="nev">0 steps</span></div>
+      <div class="proof more-only" id="proof"></div>
       <div class="result" id="result">
         <div class="saved" id="rsaved"></div>
-        <div class="acts"><button class="air" id="rair" title="Send the share copy to your iPhone">📲 AirDrop to phone</button><button id="rfinder">📁 Show in Finder</button><button id="rcopy">📋 Copy file path</button></div>
+        <div class="acts"><button class="air" id="rair" title="Send the share copy to your iPhone"><i data-ic="phone"></i>AirDrop to phone</button><button id="rfinder"><i data-ic="folder"></i>Show in Finder</button><button id="rcopy" class="more-only"><i data-ic="copy"></i>Copy file path</button></div>
         <div class="amsg" id="ramsg"></div>
-        <div class="tsave" id="rtime"></div>
-        <div class="ba" id="rba"></div>
+        <div class="tsave more-only" id="rtime"></div>
+        <div class="ba more-only" id="rba"></div>
       </div>
-      <div class="ffil" id="ffil"><span>Showing only <b id="ffwho"></b>'s work</span><button id="ffall">Show all</button></div>
-      <div class="events" id="events"></div>
+      <div class="ffil more-only" id="ffil"><span>Showing only <b id="ffwho"></b>'s work</span><button id="ffall">Show all</button></div>
+      <div class="events more-only" id="events"></div>
       <div class="notes" id="notes">
-        <div class="ph" style="padding:0;border:none"><span id="lbl-notes">Your notes</span><span class="n" id="nver"></span></div>
-        <div class="nlist" id="nlist"></div>
-        <div class="row"><span class="pin" id="pin" title="Click the timeline to point at a moment. Click here to clear.">📍 whole video</span><span class="nmeta" id="pinhint"></span></div>
+        <h1 class="q" id="nq">What should change?</h1>
+        <div class="ph more-only" style="padding:0;border:none"><span id="lbl-notes">Your notes</span></div>
+        <div class="learned more-only" id="learned"></div>
+        <div class="pstep" id="ps1"><span class="pn">1</span><div class="pb"><b>Pick the Part</b><small>Drag across the timeline under the video. Skip this to change the whole video.</small>
+          <div class="row"><span class="pin" id="pin" title="Click the timeline to point at a moment. Click here to clear.">whole video</span><span class="nmeta" id="pinhint"></span></div></div></div>
+        <div class="howto more-only" id="howto"><div class="hh"><b>How to talk to the robots</b><button id="howx" title="Hide">Hide</button></div>
+          <ol><li><b>Pick the part.</b> Drag across the timeline over the part you mean (like 0:08 to 0:15), or click one moment. Skip it if the change is for the whole video.</li>
+          <li><b>Hold Space and say it.</b> One change at a time, the way you'd tell an editor: <i>“cut this shot shorter”</i>, <i>“start the music here”</i>, <i>“make the hook text bigger”</i>, <i>“fix the ending”</i>.</li>
+          <li><b>Do the next part.</b> Each change waits as a note with its time. Go around the whole video. Tap ✕ on any that came out wrong.</li>
+          <li><b>Press Generate</b> (or say “generate”) once, at the end. The robots make every change at once, and you'll see them working.</li></ol>
+          <div class="htip">No hands: type <code>/voice-call</code> in Claude Code and say your notes out loud. Want a change on every reel? Say <code>add to my rules: …</code></div></div>
+        <div class="say more-only" id="say"><div class="sayh"><b>Not sure what to say? Tap one</b><span id="saywhere">for the whole video</span></div>
+          <div class="saytabs" id="saytabs"></div><div class="saylist" id="saylist"></div>
+          <div class="sayfoot">Tap a line to add it as a note. Lines ending in … go in the box so you can finish them. Your own words work too.</div></div>
+        <div class="pstep" id="ps2"><span class="pn">2</span><div class="pb"><b>Say the Change</b><small>Hold the button and talk, then let go. Or type it.</small>
         <div class="vbox" id="vbox">
-          <div class="vrow"><button class="hold" id="mic" title="Press and hold while you talk. Let go when done.">🎙 <span><span id="holdl">Hold to talk</span><small id="holdh">or hold Space</small></span></button>
+          <div class="vrow"><button class="hold" id="mic" title="Press and hold while you talk. Let go when done."><i data-ic="mic"></i><span><span id="holdl">Hold to talk</span><small id="holdh">or hold Space</small></span></button>
             <div class="strip" id="strip"><div class="lvl"><i></i><i></i><i></i><i></i><i></i></div><div class="words" id="said"></div><button id="vstop" hidden>Stop</button></div></div>
           <div class="vcard" id="vcard"></div>
-          <div class="chips" id="chips"></div>
+          <div class="chips more-only" id="chips"></div>
           <div class="ask" id="vask"></div>
-          <label class="vopt" id="vopt"><input type="checkbox" id="always"><span id="alwaysl">Always listening</span></label>
+          <label class="vopt more-only" id="vopt"><input type="checkbox" id="always"><span id="alwaysl">Always listening</span></label>
         </div>
-        <div class="row"><textarea id="ntext"></textarea></div>
-        <div class="row"><button id="addnote">Add note</button><div class="grow"></div><button class="send" id="send" disabled>Make the next version →</button></div>
+        <div class="row"><textarea id="ntext"></textarea><button id="addnote">Add</button></div>
+        <div class="nlist" id="nlist"></div></div></div>
+        <div class="pstep" id="ps3"><span class="pn">3</span><div class="pb"><b>Generate</b><small>The robots make every change at once. You watch them work.</small>
+          <button class="send" id="send" disabled>Generate</button><span class="n nver" id="nver"></span></div></div>
       </div>
     </div>
   </div>
@@ -476,7 +687,7 @@ const BOTS = Object.fromEntries(Object.entries(SETTINGS.robots).map(([k, r]) => 
   const lab = SETTINGS.labels, ph = document.querySelectorAll('.ph');
   [lab.bin, lab.transcript, lab.feed, null, lab.timeline].forEach((t, k) => { if (t && ph[k] && ph[k].firstChild) ph[k].firstChild.textContent = t + ' '; });
   document.getElementById('lbl-notes').textContent = lab.notes; document.getElementById('ntext').placeholder = lab.notePlaceholder;
-  document.getElementById('send').textContent = lab.send + ' →'; document.getElementById('pinhint').textContent = lab.pinHint;
+  document.getElementById('send').textContent = lab.send; document.getElementById('pinhint').textContent = lab.pinHint;
   document.getElementById('empty').querySelector('b').textContent = lab.waiting; document.getElementById('vers').innerHTML = 'Version ' + '<i></i>'.repeat(SETTINGS.maxVersions);
 })();
 const $ = id => document.getElementById(id);
@@ -537,7 +748,7 @@ function cheer(who){ const b = $('bot-'+who); if (!b || !SETTINGS.crew.cheer || 
 function botActive(who, task, e){
   const b = $('bot-'+who); if (!b) return;
   if (lastCrew && lastCrew !== who) handoff(lastCrew, who); lastCrew = who;
-  b.classList.add('active'); clearTimeout(busyT[who]);
+  b.classList.add('active'); clearTimeout(busyT[who]); crewNow();
   const pct = e && e.kind === 'progress' && e.data ? e.data.pct : null;
   b.classList.toggle('prog', pct != null); if (pct != null) b.style.setProperty('--p', pct); else b.style.removeProperty('--p');
   busyT[who] = setTimeout(() => { b.classList.remove('active', 'prog'); b.classList.add('done'); }, pct != null && pct < 100 ? 15000 : SETTINGS.crew.busyFor);
@@ -727,7 +938,7 @@ let scale = 10, total = 70;
 function laneW(){ return $('tracks').clientWidth - 92 - 14; }
 function drawRuler(tot){
   total = tot; scale = laneW() / tot; const r = $('ruler'); r.innerHTML = '';
-  const stepS = tot > 600 ? 60 : tot > 120 ? 15 : tot > 40 ? 5 : 2;
+  const stepS = [2, 5, 10, 15, 30, 60, 120, 300].find(x => x * scale >= 46) || 600;   // labels at least 46px apart, so they never overlap on a phone
   for (let s = 0; s <= tot; s += stepS) { const t = document.createElement('div'); t.className = 'tk'; t.style.left = s*scale + 'px'; t.textContent = fmtT(s); r.appendChild(t); }
 }
 function ensureTracks(){
@@ -744,7 +955,8 @@ function block(lane, cls, start, dur, label, delay, animate){
 function film(b, clip, i, o){
   const c = S.clips[clip]; if (!c || !c.img) return;
   const cv = document.createElement('canvas'); b.prepend(cv);
-  const draw = () => { const W = b.clientWidth, H = b.clientHeight; cv.width = W * devicePixelRatio; cv.height = H * devicePixelRatio; const x = cv.getContext('2d'); x.scale(devicePixelRatio, devicePixelRatio);
+  const draw = () => { if (!c.img.naturalWidth) { cv.remove(); return; }   // a missing thumbnail: keep the plain block, never break the timeline
+    const W = b.clientWidth, H = b.clientHeight; cv.width = W * devicePixelRatio; cv.height = H * devicePixelRatio; const x = cv.getContext('2d'); x.scale(devicePixelRatio, devicePixelRatio);
     const fw = H * 72 / 128; const n = Math.ceil(W / fw); const nF = Math.floor(c.img.width / 72);
     for (let k = 0; k < n; k++) { const t = i + (k + .5) * fw / scale; const f = Math.min(nF - 1, Math.max(0, Math.floor(t))); x.drawImage(c.img, f*72, 0, 72, 128, k*fw, 0, fw, H); } };
   c.img.complete ? draw() : c.img.addEventListener('load', draw, {once:true});
@@ -797,15 +1009,17 @@ let scrubF = null, scrubT = 0;   // at most one seek per screen frame while drag
 const scrubSoon = t => { scrubT = t; if (!scrubF) scrubF = requestAnimationFrame(() => { scrubF = null; if (scrub) scrubTo(scrubT); }); };
 $('tracks').addEventListener('pointerdown', e => {
   if (e.clientX - $('tracks').getBoundingClientRect().left < 92) return;
-  const v = $('vid'); scrub = {wasPlaying: !v.paused && S.view === 'final'}; v.pause();
+  const v = $('vid'); scrub = {wasPlaying: !v.paused && S.view === 'final', t0: tAt(e)}; v.pause();
   $('tracks').setPointerCapture(e.pointerId); $('tracks').classList.add('scrubbing'); scrubSoon(tAt(e));
 });
 $('tracks').addEventListener('pointermove', e => {
   const r = $('tracks').getBoundingClientRect(); $('hoverline').style.left = Math.max(92, e.clientX - r.left) + 'px';
-  if (scrub) scrubSoon(tAt(e));
+  if (scrub) { scrubSoon(tAt(e)); if (Math.abs(tAt(e) - scrub.t0) > 0.6) drawBand(Math.min(scrub.t0, tAt(e)), Math.max(scrub.t0, tAt(e)), true); }
 });
 const endScrub = e => { if (!scrub) return; const t = tAt(e); $('tracks').classList.remove('scrubbing');
-  cancelAnimationFrame(scrubF); scrubF = null; scrubTo(t, true); setPin(t);
+  cancelAnimationFrame(scrubF); scrubF = null;
+  if (Math.abs(t - scrub.t0) > 0.6) { const a = Math.min(scrub.t0, t), b = Math.max(scrub.t0, t); scrubTo(a, true); setPin(a, b); }
+  else { scrubTo(t, true); setPin(t); }
   if (scrub.wasPlaying) $('vid').play().catch(()=>{}); scrub = null; };
 $('tracks').addEventListener('pointerup', endScrub); $('tracks').addEventListener('pointercancel', endScrub);
 // keyboard: arrows = step 1 s (shift = 5 s). Space (tap = play/pause, hold = talk) lives in the VOICE section.
@@ -817,12 +1031,13 @@ document.addEventListener('keydown', e => {
 $('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering && !scrub) movePlayhead($('vid').currentTime); });
 $('vid').addEventListener('playing', () => { if (S.view === 'final') $('hookpv').style.opacity = 0; });
 $('playbtn').onclick = () => { const v = $('vid'); v.muted = false; v.currentTime = 0; v.play(); $('playbtn').classList.remove('on'); };
-let resizeF = null;   // rebuild once per frame, then put the playhead and the 📍 pin back where they were
+let resizeF = null;   // rebuild once per frame, then put the playhead and the pin back where they were
 window.addEventListener('resize', () => { if (resizeF) return; resizeF = requestAnimationFrame(() => { resizeF = null;
   if (S.plan) { buildTimeline(false); drawNotes(); } else drawRuler(total); movePlayhead(headAt); setPin(pinAt); }); });
 
 // ---------- apply one event ----------
 function apply(e, animate){
+  if (animate && e && e.who !== 'connor' && e.kind !== 'notes' && $('fixing').classList.contains('on') && (Date.now() - fixStart) > 1500) stopFixing();
   if (e.data && e.data.session) { reset(); }
   if (!S.t0) S.t0 = e.t; S.last = e.t;
   const d = e.data || {};
@@ -832,7 +1047,7 @@ function apply(e, animate){
     if (!progRow || progRow.dataset.pass !== d.pass) { progRow = addFeed(e, false); progRow.dataset.pass = d.pass; }
     else { progRow.querySelector('.txt').innerHTML = esc(e.msg || '') + `<div class="bar"><i style="width:${+d.pct || 0}%"></i></div>`; }
     S.rendering = true; $('overlay').classList.add('on'); $('ovpct').textContent = (+d.pct || 0) + '%';
-    $('ovsub').textContent = d.pass === 'nomusic' ? 'Rendering the no-music copy' : 'Rendering frame by frame';
+    $('ovsub').textContent = d.pass === 'nomusic' ? 'Making the no-music copy' : 'Making the video';
     $('scan').style.top = (+d.pct || 0) + '%';
     return;
   }
@@ -872,26 +1087,66 @@ function apply(e, animate){
 // Connor talks (or types) notes. Each note can point at a moment (click the timeline).
 // "Make the next version" sends them all at once to the AI waiting in the terminal (scripts/wait-notes.sh).
 const TOKEN = '__TOKEN__';
+// ?session=<reel> opens that reel's saved session (from the Trial Reels page) instead of the live feed
+const SESSION = new URLSearchParams(location.search).get('session') || '';
+if (SESSION) document.title = 'CrushReel Studio · ' + SESSION;
 let notes = [], pinAt = null;
 function where(t){ // reel time -> which clip and where in the raw footage
   const P = S.plan; if (!P || t == null) return {};
   const k = P.clips.findIndex(c => t >= c.start && t < c.start + c.dur); if (k < 0) return {};
   const c = P.clips[k]; return {clip:k + 1, src:c.src, src_at:+(c.i + t - c.start).toFixed(2)};
 }
-function setPin(t){
-  pinAt = t; const p = $('pin');
-  if (t == null) { p.textContent = '📍 whole video'; p.classList.remove('on'); }
-  else { const w = where(t); p.textContent = `📍 ${fmtT(t)}` + (w.clip ? ` · clip ${w.clip}` : ''); p.classList.add('on'); }
+let pinEnd = null;
+function drawBand(a, b, live){
+  document.querySelectorAll('.nband.pending').forEach(x => x.remove()); if (a == null || b == null) return;
+  const m = document.createElement('div'); m.className = 'nband pending'; m.style.left = (92 + a*scale) + 'px'; m.style.width = Math.max(2, (b - a)*scale) + 'px';
+  m.innerHTML = `<b>${fmtT(a)}–${fmtT(b)}</b>`; $('tracks').appendChild(m); }
+const span = at => (at != null && at === pinAt && pinEnd != null) ? {end: +pinEnd.toFixed(2), end_clip: where(pinEnd).clip} : {};
+const fmtSpan = n => n.at == null ? 'all' : n.end != null ? `${fmtT(n.at)}–${fmtT(n.end)}` : fmtT(n.at);
+function setPin(t, end){
+  pinAt = t; pinEnd = (t != null && end != null) ? end : null; const p = $('pin');
+  if (t == null) { p.innerHTML = ic('pin') + 'whole video'; p.classList.remove('on'); }
+  else if (pinEnd != null) { const w = where(t), w2 = where(pinEnd); p.innerHTML = ic('pin') + `${fmtT(t)}–${fmtT(pinEnd)}` + (w.clip ? (w2.clip && w2.clip !== w.clip ? ` · clips ${w.clip}–${w2.clip}` : ` · clip ${w.clip}`) : ''); p.classList.add('on'); }
+  else { const w = where(t); p.innerHTML = ic('pin') + fmtT(t) + (w.clip ? ` · clip ${w.clip}` : ''); p.classList.add('on'); }
+  drawBand(pinEnd != null ? t : null, pinEnd);
   document.querySelectorAll('.nmk.pending').forEach(x => x.remove());
   if (t != null) { const m = document.createElement('div'); m.className = 'nmk pending'; m.style.left = (92 + t*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); }
 }
 $('pin').onclick = () => setPin(null);
+// ---------- "what to say" phrasebook: ready-made notes, picked for where you are in the reel ----------
+const SAY = [
+  {k:'hook', t:'The start', when:'first 3 seconds', l:['start with the fish already on','the beginning is too slow, get to the action faster','make the hook text bigger','change the hook text to: …','use a different first shot']},
+  {k:'cut', t:'Too long', when:'', l:['cut this shot shorter','cut this part out','this drags, speed it up','too many shots of the same thing here','the whole video is too long, make it under 30 seconds']},
+  {k:'shot', t:'Shots', when:'', l:['use a different shot here','move this shot earlier','show the fish longer here','hold on the release longer','this shot is shaky, swap it']},
+  {k:'sound', t:'Sound', when:'', l:['start the music here','the music is too loud','keep my voice here','mute this part','use calmer music','the music should hit when the fish jumps']},
+  {k:'text', t:'Words', when:'', l:['add a caption here that says: …','fix the spelling in this caption','the captions are too small','take the captions off here']},
+  {k:'end', t:'The ending', when:'last part', l:['fix the ending','end on the release','end sooner, right after the fish swims off','the ending needs a reason to watch again','add my handle at the end']}];
+let sayTab = null;
+function sayFor(t){ const T = $('vid').duration || ((typeof P !== 'undefined' && P && P.total) || 0);
+  if (t == null || !T) return null; if (t < 3) return 'hook'; if (t > T * 0.8) return 'end'; return 'cut'; }
+function drawSay(){
+  if (!$('saylist')) return;
+  const t = here(), auto = sayFor(t), cur = sayTab || auto || 'cut', w = t != null ? where(t) : {};
+  $('saywhere').textContent = t != null ? `at ${fmtT(t)}${w.clip ? ' · clip ' + w.clip : ''}` : 'for the whole video';
+  $('saytabs').innerHTML = SAY.map(g => `<button data-k="${g.k}" class="${g.k === cur ? 'on' : ''}">${esc(g.t)}${g.k === auto ? '<i></i>' : ''}</button>`).join('');
+  const g = SAY.find(x => x.k === cur);
+  $('saylist').innerHTML = g.l.map(x => `<button class="sayl" data-x="${esc(x)}">${ic('mic')}<span>“${esc(x)}”</span></button>`).join('');
+  $('saytabs').querySelectorAll('button').forEach(b => b.onclick = () => { sayTab = b.dataset.k; drawSay(); });
+  $('saylist').querySelectorAll('.sayl').forEach(b => b.onclick = () => {
+    const x = b.dataset.x;
+    if (x.endsWith('…')) { const a = $('ntext'); a.value = x.slice(0, -1); a.focus(); a.setSelectionRange(a.value.length, a.value.length); return; }
+    const at = here(); const n = {text: x, at: at == null ? null : +at.toFixed(2), ...where(at), ...span(at)}; notes.push(n); setPin(null); drawNotes();
+    if (typeof noteCard === 'function') noteCard(n); });
+}
+setInterval(() => { if (document.hidden) return; const k = (here() == null ? 'n' : Math.floor(here())) + ':' + sayTab; if (k !== drawSay.k) { drawSay.k = k; drawSay(); } }, 700);
 function drawNotes(){
-  $('nlist').innerHTML = notes.map((n, k) => `<div class="nitem"><b>${n.at != null ? fmtT(n.at) : 'all'}</b><span>${esc(n.text)}</span><button data-k="${k}" title="Remove">✕</button></div>`).join('');
+  $('nlist').innerHTML = notes.map((n, k) => `<div class="nitem"><b>${fmtSpan(n)}</b><span>${esc(n.text)}</span><button data-k="${k}" title="Remove">✕</button></div>`).join('');
   $('nlist').querySelectorAll('button').forEach(b => b.onclick = () => { const n = notes.splice(+b.dataset.k, 1)[0]; if (n && n === vNote) closeCard(); drawNotes(); });
-  $('tracks').querySelectorAll('.nmk:not(.pending)').forEach(x => x.remove());
+  $('tracks').querySelectorAll('.nmk:not(.pending),.nband:not(.pending)').forEach(x => x.remove());
+  notes.forEach(n => { if (n.at == null || n.end == null) return; const m = document.createElement('div'); m.className = 'nband'; m.style.left = (92 + n.at*scale) + 'px'; m.style.width = Math.max(2, (n.end - n.at)*scale) + 'px'; $('tracks').appendChild(m); });
   notes.forEach(n => { if (n.at == null) return; const m = document.createElement('div'); m.className = 'nmk' + (n === vNote ? ' fresh' : ''); m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
   const v = S.plan ? S.plan.version : 0;
+  $('send').textContent = notes.length ? `Generate with ${notes.length} change${notes.length > 1 ? 's' : ''}` : 'Generate';
   $('send').disabled = !notes.length || !S.plan || lastVersion(); $('nver').textContent = S.plan ? `next: version ${v + 1} of ${SETTINGS.maxVersions}` : '';
   if (lastVersion()) { $('nver').textContent = `version ${v} was the last one`; $('send').title = `Version ${v} of ${SETTINGS.maxVersions} was the last one: no more versions to make`; }
   else $('send').title = '';
@@ -899,7 +1154,7 @@ function drawNotes(){
 const lastVersion = () => !!(S.plan && S.plan.version >= SETTINGS.maxVersions);   // after the last version, notes can't be sent
 function addNote(){
   const text = $('ntext').value.trim(); if (!text) return;
-  notes.push({text, at: pinAt == null ? null : +pinAt.toFixed(2), ...where(pinAt)}); $('ntext').value = ''; setPin(null); drawNotes();
+  notes.push({text, at: pinAt == null ? null : +pinAt.toFixed(2), ...where(pinAt), ...span(pinAt)}); $('ntext').value = ''; setPin(null); drawNotes();
 }
 $('addnote').onclick = addNote;
 $('ntext').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote(); } });
@@ -911,9 +1166,34 @@ $('send').onclick = async () => {
     const r = await fetch('/api/notes', {method:'POST', headers:{'Content-Type':'application/json', 'X-Studio-Token':TOKEN}, body:JSON.stringify({project:S.plan && S.plan.name, notes})});
     if (!r.ok) throw new Error(await r.text());
     const j = await r.json().catch(() => ({}));
-    notes = []; drawNotes(); $('nver').textContent = j.added ? `Sent: added to the notes already waiting (${j.total} in all). Story bot is on it.` : 'Sent. Story bot is on it.';
+    const sent = notes.slice(); notes = []; drawNotes(); startFixing(sent); $('nver').textContent = j.added ? `Sent: added to the notes already waiting (${j.total} in all). Story bot is on it.` : 'Sent. Story bot is on it.';
   } catch (err) { $('nver').textContent = 'Could not send. Is /crushreel still running?'; $('send').disabled = false; }
 };
+
+// ===== FIXING: the moment notes are sent, show the robots picking them up (until their real work shows in the feed) =====
+let fixT = null, fixStart = 0, fixTick = null;
+const FIX_STEPS = [['story','Reading your notes'],['story','Planning the changes'],['rules','Checking the house rules'],['prep','Finding the shots'],['render','Getting the render ready']];
+let LEARNED = 0;
+const getLearned = () => fetch('/api/learned').then(r => r.json()).then(j => { LEARNED = j.learned || 0; const e = $('learned'); if (e) e.innerHTML = `${ic('check')}Your robots know <b>${LEARNED}</b> of your own rules. Every note you send teaches them.`; }).catch(() => {});
+getLearned();
+function startFixing(sent){
+  $('fxh').textContent = `Launching ${sent.length} change${sent.length > 1 ? 's' : ''} at once`;
+  $('fxlist').innerHTML = sent.map((n, k) => `<div class="fxi" style="animation-delay:${k * 0.22}s"><i>${ic('check')}</i><b>${fmtSpan(n)}</b><span>${esc(n.text)}</span></div>`).join('');
+  $('fxlearn').innerHTML = `Learning: ${sent.length > 1 ? 'these become' : 'this becomes'} rule${sent.length > 1 ? 's' : ''} ${LEARNED + 1}${sent.length > 1 ? '–' + (LEARNED + sent.length) : ''}, so the next reel starts smarter.`;
+  setTimeout(() => { $('fxh').textContent = 'Robots are on it'; }, 600 + sent.length * 220);
+  $('fixing').classList.add('on'); fixStart = Date.now();
+  sent.forEach(n => { if (n.at == null) return; if (n.end != null) { const b = document.createElement('div'); b.className = 'nband hot'; b.style.left = (92 + n.at*scale) + 'px'; b.style.width = Math.max(2, (n.end - n.at)*scale) + 'px'; $('tracks').appendChild(b); } const m = document.createElement('div'); m.className = 'nmk hot'; m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
+  let k = 0; animNow = true; clearInterval(fixT); clearInterval(fixTick);
+  const step = () => { const [who, what] = FIX_STEPS[k % FIX_STEPS.length], n = sent[k % sent.length];
+    if (BOTS[who]) botActive(who, `${what}: “${n.text.slice(0, 40)}”`);
+    $('fxs').textContent = `${BOTS[who] ? BOTS[who].name : 'Robots'}: ${what.toLowerCase()}…`;
+    $('fxlist').querySelectorAll('div').forEach((d, j) => d.classList.toggle('go', j === k % sent.length)); k++; };
+  step(); fixT = setInterval(step, 2600);
+  fixTick = setInterval(() => { const s = (Date.now() - fixStart) / 1000; $('fxt').textContent = fmtT(s); }, 500);
+}
+function stopFixing(){ if (!$('fixing').classList.contains('on')) return; clearInterval(fixT); clearInterval(fixTick); $('fixing').classList.remove('on'); document.querySelectorAll('.nmk.hot,.nband.hot').forEach(x => x.remove()); setTimeout(getLearned, 4000); }
+if (localStorage.getItem('studio.howto') === 'off') $('howto').classList.add('off');
+$('howx').onclick = () => { $('howto').classList.add('off'); localStorage.setItem('studio.howto', 'off'); };
 
 // ===== VOICE: PUSH TO TALK =====
 // Hold Space (or the big "Hold to talk" button) and talk, let go when done. Nothing is heard unless you hold it,
@@ -954,7 +1234,7 @@ function parseCommand(raw){
   if (/^(?:(?:go )?back to the (?:start|beginning)|go to the (?:start|beginning)|from the top|start over|restart|beginning|the beginning)$/.test(t)) return {cmd:'start'};
   if (/^(?:undo|undo that|(?:remove|delete) (?:the )?last note|scratch that)$/.test(t)) return {cmd:'undo'};
   if (/^(?:read (?:me )?(?:back )?my notes(?: back)?|what are my notes)$/.test(t)) return {cmd:'read'};
-  const SEND = "(?:that's it|thats it|that is it|that's all|thats all|i'm done|im done|i am done|go ahead|send it|send (?:my |the )?notes|make the next version|make (?:a |the )?new version)";
+  const SEND = "(?:that's it|thats it|that is it|that's all|thats all|i'm done|im done|i am done|go ahead|send it|send (?:my |the )?notes|make the next version|make (?:a |the )?new version|generate(?: it| the (?:next |new )?version)?)";
   if (new RegExp(`^${SEND}(?: (?:and )?${SEND})*$`).test(t)) return {cmd:'send'};
   let m = t.match(/^(?:(?:go|jump|skip) to |show )?(?:the )?(next|previous|last) clip$/) || (/^go back a clip$/.test(t) && [0, 'previous']);
   if (m) return {cmd: m[1] === 'next' ? 'nextclip' : 'prevclip'};
@@ -976,7 +1256,7 @@ function stripState(){
   $('holdh').textContent = ptt ? '' : VL.holdHint;
   $('vstop').hidden = !speaking; $('vstop').textContent = '■ ' + VL.stop;
   $('vopt').classList.toggle('on', always); $('alwaysl').textContent = always ? VL.alwaysOn : VL.always; $('always').checked = always;
-  if (speaking) $('said').innerHTML = `🔊 <span class="cur">${esc(speakName)}</span> ${esc(VL.talking)}`;
+  if (speaking) $('said').innerHTML = `${ic('vol')}<span class="cur">${esc(speakName)}</span> ${esc(VL.talking)}`;
   else if (on && !$('said').dataset.heard) $('said').textContent = ptt && ptt.latched ? VL.latched : VL.listening;
   else if (!on && !$('said').dataset.heard) $('said').textContent = VL.idle;
 }
@@ -995,8 +1275,8 @@ function showCard(msg, kind = 'cmd'){
 }
 function noteCard(n){
   closeCard(); showVoice(); vNote = n; drawNotes(); const c = $('vcard'); c.className = 'vcard on note';
-  c.innerHTML = `<div class="what"><b>✎ Note ${n.at != null ? 'at ' + fmtT(n.at) : 'for the whole video'}${n.clip ? ' · clip ' + n.clip : ''}</b>“${esc(n.text)}”</div>` +
-    `<div class="btns"><button class="keep">✓ ${esc(VL.keep)}</button><button class="edit">✎ ${esc(VL.edit)}</button><button class="del">🗑 ${esc(VL.del)}</button></div><div class="tbar"><i></i></div>`;
+  c.innerHTML = `<div class="what"><b>${ic('pen')}Note ${n.at != null ? 'at ' + fmtT(n.at) : 'for the whole video'}${n.clip ? ' · clip ' + n.clip : ''}</b>“${esc(n.text)}”</div>` +
+    `<div class="btns"><button class="keep">${ic('check')}${esc(VL.keep)}</button><button class="edit">${ic('pen')}${esc(VL.edit)}</button><button class="del">${ic('trash')}${esc(VL.del)}</button></div><div class="tbar"><i></i></div>`;
   const bar = c.querySelector('.tbar i');
   const run = () => { clearTimeout(cardT); bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth; bar.style.transition = `width ${KEEP}ms linear`; bar.style.width = '0%'; cardT = setTimeout(closeCard, KEEP); };
   c.onmouseenter = () => { clearTimeout(cardT); bar.style.transition = 'none'; bar.style.width = '100%'; };   // hovering pauses the auto-keep
@@ -1037,25 +1317,25 @@ function command(raw){
     return showCard(`📍 ${fmtT(s)} is past the end (the reel is ${fmtT(total)})`, 'err'); }
   if (t === 'clip') { if (!P) return showCard('No clips on the timeline yet', 'err');
     const k = c.n - 1, cl = P.clips[k];
-    if (cl) return jump(cl.start + 0.05, '🎞 Clip ' + (k + 1)); return showCard(`There is no clip ${c.n} (there are ${P.clips.length})`, 'err'); }
+    if (cl) return jump(cl.start + 0.05, 'Clip ' + (k + 1)); return showCard(`There is no clip ${c.n} (there are ${P.clips.length})`, 'err'); }
   if (t === 'nextclip' || t === 'prevclip') { if (!P) return showCard('No clips on the timeline yet', 'err');
     const now = here() || 0; const k = P.clips.findIndex(c => now >= c.start && now < c.start + c.dur);
-    const j = t === 'nextclip' ? k + 1 : k - 1; const cl = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; return jump(cl.start + 0.05, '🎞 Clip ' + (P.clips.indexOf(cl) + 1));
+    const j = t === 'nextclip' ? k + 1 : k - 1; const cl = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; return jump(cl.start + 0.05, 'Clip ' + (P.clips.indexOf(cl) + 1));
   }
   if (t === 'undo') {
     if (!notes.length) return showCard('↶ No notes to undo', 'err');
     const n = notes.pop(); if (n === vNote) vNote = null; drawNotes(); speak('Removed it.'); return showCard('↶ Removed: “' + n.text + '”'); }
   if (t === 'read') {
     speak(notes.length ? notes.map((n, k) => `${k + 1}. ${n.at != null ? 'At ' + fmtT(n.at) + ', ' : ''}${n.text}`).join('. ') : 'No notes yet.');
-    return showCard(notes.length ? `🔊 Reading ${notes.length} note${notes.length > 1 ? 's' : ''}` : '🔊 No notes yet'); }
+    return showCard(notes.length ? `Reading ${notes.length} note${notes.length > 1 ? 's' : ''}` : 'No notes yet'); }
   if (t === 'send') {
-    if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return showCard('➜ No notes to send yet', 'err'); }
-    if (lastVersion()) { speak('That was the last version. No more versions to make.'); return showCard(`➜ Version ${S.plan.version} was the last one (of ${SETTINGS.maxVersions}): no more versions to make`, 'err'); }
-    if (!S.plan || $('send').disabled) return showCard('➜ Nothing to send to yet: is /crushreel running?', 'err');
-    const k = notes.length; closeCard(); speak(`Got it. ${k} note${k > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return showCard(`➜ Sending ${k} note${k > 1 ? 's' : ''} to the robots`);
+    if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return showCard('No notes to send yet', 'err'); }
+    if (lastVersion()) { speak('That was the last version. No more versions to make.'); return showCard(`Version ${S.plan.version} was the last one (of ${SETTINGS.maxVersions}): no more versions to make`, 'err'); }
+    if (!S.plan || $('send').disabled) return showCard('Nothing to send to yet: is /crushreel running?', 'err');
+    const k = notes.length; closeCard(); speak(`Got it. ${k} note${k > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return showCard(`Sending ${k} note${k > 1 ? 's' : ''} to the robots`);
   }
   // anything else is a note at the spot on screen
-  const at = here(); const n = {text: raw.trim(), at: at == null ? null : +at.toFixed(2), ...where(at)}; notes.push(n); setPin(null); noteCard(n);
+  const at = here(); const n = {text: raw.trim(), at: at == null ? null : +at.toFixed(2), ...where(at), ...span(at)}; notes.push(n); setPin(null); noteCard(n);
 }
 
 // ---------- push to talk ----------
@@ -1162,12 +1442,35 @@ function stopReplay(){ clearTimeout(replayT); replayT = null; replaying = false;
 function connect(){
   // the server gives each event an id, and a reconnect carries on from the last one (no doubled clips or rows).
   // A new connection starts with "reset", so the page clears before the server sends the session again.
-  es = new EventSource('/api/events');
+  es = new EventSource('/api/events' + (SESSION ? '?session=' + encodeURIComponent(SESSION) : ''));
   es.onmessage = m => { let e; try { e = JSON.parse(m.data); } catch (_) { return; } all.push(e); if (!replaying) apply(e, live); };
   es.addEventListener('reset', () => { stopReplay(); all = []; reset(); });
 }
 let live = false;
-reset(); connect(); checkSetup(true);
+// ===== FRESH LOOK: the 3-step path (1 Pick the Part, 2 Say the Change, 3 Generate). Everything else is behind "More". =====
+function drawPath(){
+  const n = (typeof notes !== 'undefined' && notes) ? notes.length : 0, picked = typeof pinAt !== 'undefined' && pinAt != null, typed = !!($('ntext') && $('ntext').value.trim());
+  const cur = n && !picked && !typed ? 3 : picked || typed ? 2 : 1;
+  [1, 2, 3].forEach(k => { const el = $('ps' + k); if (!el) return; el.classList.toggle('cur', k === cur); el.classList.toggle('done', k < cur || (k === 2 && n > 0)); });
+  $('nq').textContent = !S || !S.plan ? 'Waiting for the video' : n ? `${n} change${n > 1 ? 's' : ''} ready` : 'What should change?';
+}
+const _setPin = setPin; setPin = (t, end) => { _setPin(t, end); drawPath(); };
+const _drawNotes = drawNotes; drawNotes = () => { _drawNotes(); drawPath(); };
+$('ntext').addEventListener('input', drawPath);
+function setMore(on){ document.body.classList.toggle('more', on); $('morebtn').setAttribute('aria-expanded', on); $('morebtn').firstElementChild.textContent = on ? 'Less' : 'More';
+  localStorage.setItem('studio.more', on ? '1' : ''); requestAnimationFrame(() => window.dispatchEvent(new Event('resize'))); }
+$('morebtn').onclick = () => setMore(!document.body.classList.contains('more'));
+setMore(localStorage.getItem('studio.more') === '1');
+(() => { const R = document.documentElement.style, F = SETTINGS.fonts || {}; R.setProperty('--fd', F.display || 'inherit'); R.setProperty('--fb', F.body || 'inherit'); })();
+
+// the crew line: "2 robots working: Story bot is cutting the clips" (updates as they start and stop)
+function crewNow(){ const box = $('robots'); let line = $('crewline');
+  if (!line) { line = document.createElement('div'); line.id = 'crewline'; line.className = 'crewline'; box.prepend(line); }
+  const on = [...box.querySelectorAll('.bot.active')]; box.classList.toggle('busy', on.length > 0);
+  if (on.length) { const b = on[0], nm = b.querySelector('.nm').textContent, t = b.querySelector('.task').textContent;
+    const h = `<i></i>${on.length} robot${on.length > 1 ? 's' : ''} working · ${esc(nm)}: ${esc(t)}`; if (line.innerHTML !== h) line.innerHTML = h; } }
+new MutationObserver(crewNow).observe(document.getElementById('robots'), {subtree:true, attributes:true, attributeFilter:['class'], childList:true, characterData:true});
+reset(); connect(); checkSetup(true); drawPath();
 setTimeout(() => { live = true; }, 900); // events already in the file show at once; new ones animate
 setInterval(() => { if (S.t0) $('clock').textContent = fmtT((S.done || replaying ? S.last : Date.now()/1000) - S.t0); }, 500);
 $('replay').onclick = () => {

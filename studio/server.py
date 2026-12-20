@@ -13,6 +13,7 @@ TOKEN = secrets.token_hex(16)  # only the studio page knows this, so other websi
 KIT = os.path.dirname(HERE)
 OUT = os.path.join(REEL, 'out')
 sys.path.insert(0, os.path.join(KIT, 'scripts')); from ev import emit
+import sessions
 _health = {'t': 0, 'data': None}
 _notes_lock = threading.Lock()      # two Sends at once must not overwrite each other
 _airdrop = {'proc': None, 'lock': threading.Lock()}   # only one AirDrop window at a time
@@ -93,7 +94,14 @@ class H(BaseHTTPRequestHandler):
             if not p: return self.send(404, '{"error":"not found"}')
             return self.send(200, json.dumps({'size': os.path.getsize(p), 'name': os.path.basename(p), 'folder': OUT}))
         if u.path == '/api/lines': return self.send(200, json.dumps(lines_for(q.get('clip', [''])[0])))
-        if u.path == '/api/events': return self.stream()
+        if u.path == '/api/events':
+            name = q.get('session', [''])[0]
+            return self.stream_saved(name) if name else self.stream()
+        if u.path == '/api/sessions': return self.send(200, json.dumps(sessions.names()))
+        if u.path == '/api/learned':   # how many of Connor's own notes have become rules (rules.md lines that start with a date)
+            try: n = sum(1 for l in open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'rules.md')) if re.match(r'\s*-\s*20\d\d-\d\d-\d\d', l))
+            except OSError: n = 0
+            return self.send(200, json.dumps({'learned': n}))
         if u.path.startswith('/media/'): return self.media(unquote(u.path[7:]))
         self.send(404, '{"error":"not found"}')
 
@@ -106,7 +114,7 @@ class H(BaseHTTPRequestHandler):
             n = int(self.headers.get('Content-Length', 0))
             if n > 100000: return self.send(413, '{"error":"too big"}')
             d = json.loads(self.rfile.read(n))
-            notes = [{'text': str(x.get('text', ''))[:2000].strip(), 'at': num(x.get('at')), 'clip': num(x.get('clip'), True), 'src': str(x.get('src') or '')[:80], 'src_at': num(x.get('src_at'))}
+            notes = [{'text': str(x.get('text', ''))[:2000].strip(), 'at': num(x.get('at')), 'clip': num(x.get('clip'), True), 'src': str(x.get('src') or '')[:80], 'src_at': num(x.get('src_at')), 'end': num(x.get('end')), 'end_clip': num(x.get('end_clip'), True)}
                      for x in d.get('notes', [])[:50] if isinstance(x, dict) and str(x.get('text', '')).strip()]
         except Exception:
             return self.send(400, '{"error":"bad notes"}')
@@ -166,6 +174,20 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:
             return self.send(500, json.dumps({'error': e.__class__.__name__}))
         self.send(200, json.dumps({'ok': True, 'path': p}))
+
+    def stream_saved(self, name):
+        """One reel's saved session (scripts/sessions.py), sent once from the start, so the studio can show it again."""
+        lines = sessions.load(name)
+        if lines is None: return self.send(404, '{"error":"no saved session for that reel"}')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/event-stream'); self.send_header('Cache-Control', 'no-store'); self.end_headers()
+        try:
+            self.wfile.write(b'event: reset\ndata: {}\n\n')
+            for k, ln in enumerate(lines): self.wfile.write(b'id: s%d\ndata: ' % k + ln.strip().encode() + b'\n\n')
+            self.wfile.flush()
+            while True: time.sleep(15); self.wfile.write(b': ping\n\n'); self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def stream(self):
         self.send_response(200)

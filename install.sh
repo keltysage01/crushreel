@@ -95,10 +95,23 @@ if command -v claude >/dev/null && ask "Connect Metricool to Claude Code for sch
   echo "Now open Claude Code, type /mcp, pick metricool and sign in. Connect YouTube, Instagram and TikTok inside Metricool first."
 fi
 
+say "Talk instead of type: Wispr Flow"
+if [ -d "/Applications/Wispr Flow.app" ]; then echo "Wispr Flow is already installed."
+else
+  brew install --cask wispr-flow || echo "WARN Wispr Flow didn't install: get it at https://wisprflow.ai"
+fi
+echo "Open Wispr Flow once, sign in, and allow the microphone. Then double-tap Fn anywhere to talk your ideas."
+
 say "Music"
 mkdir -p "$KIT/music"
 [ -f "$KIT/music/the-long-road.mp3" ] || echo "Download 'The Long Road' free from mixkit.co (search: the long road) and save it as $KIT/music/the-long-road.mp3"
 
 say "Final check"
 bash "$KIT/scripts/setup-check.sh"
-echo "Open a NEW Terminal window so the new settings load, then start your AI and use /crushreel."
+
+say "Your Content Generator page"
+echo "Opening it now. The first screen checks that everything is connected (Claude Code, Metricool, your camera roll, the editing tools)."
+bash "$KIT/scripts/pipeline.sh" open
+echo
+echo "Open a NEW Terminal window so the new settings load, then type:  cd ~/reel-machine && claude"
+echo "Then just ask:  /crushreel find today's videos and make 3 test posts"
