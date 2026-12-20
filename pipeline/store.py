@@ -438,10 +438,20 @@ def stats_page():
     """The optional stats page at /stats: rebuild it with REEL/stats/make_stats.py when there is one, then return its bytes (None if none)."""
     import subprocess
     d = os.path.join(REEL, 'stats')
-    if os.path.isfile(os.path.join(d, 'make_stats.py')):
-        subprocess.run([sys.executable, '-I', os.path.join(d, 'make_stats.py')], cwd=d, capture_output=True, timeout=30)
+    mk = os.path.join(d, 'make_stats.py')   # a reel folder's own builder (Barley's), else the kit's CrushFishing one
+    if not os.path.isfile(mk) and REEL == os.path.realpath(os.path.expanduser('~/reel-machine')):
+        mk = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'stats', 'make_stats.py')
+    if os.path.isfile(mk):
+        os.makedirs(d, exist_ok=True)
+        subprocess.run([sys.executable, '-I', mk], cwd=d, capture_output=True, timeout=30)
     p = os.path.join(d, 'index.html')
     return open(p, 'rb').read() if os.path.isfile(p) else None
+
+
+REMAKE = ("Remake my Instagram reel {url} (\"{caption}\", {views} views) as a new trial reel with /crushreel. Find my ORIGINAL raw clip "
+          "for it in my camera roll (never use a download from Instagram). Keep the edit close to the original and give it a hook lightly "
+          "reworded from the original reel's hook, in my hook look. Render it so it shows up on my CrushReel page in Review. "
+          "Don't schedule or post anything without my yes.") if REEL == os.path.realpath(os.path.expanduser('~/reel-machine')) else ''
 
 
 def remake(rid):
@@ -449,7 +459,7 @@ def remake(rid):
     The prompt template may use {id}, {url}, {caption} and {views}, filled from REEL/stats/stats.json."""
     rid = str(rid)
     if not re.fullmatch(r'[\w-]{5,40}', rid): raise ValueError('which reel?')
-    tpl = (brand().get('page') or {}).get('remakePrompt')
+    tpl = (brand().get('page') or {}).get('remakePrompt') or REMAKE
     if not tpl: raise ValueError('No remake prompt is set up in brand.json yet.')
     try: r = next((x for x in json.load(open(os.path.join(REEL, 'stats', 'stats.json')))['reels'] if x['id'] == rid), {})
     except Exception: r = {}

@@ -34,6 +34,12 @@ When you run `/crushreel`, a page opens in your browser at `http://127.0.0.1:474
 
 Files: `studio/index.html` (the page), `studio/server.py` (the local server), `scripts/ev.py` (each script writes its steps to `~/reel-machine/.studio/events.jsonl`), `scripts/say.sh` (the AI narrates its choices), `scripts/studio.sh` (opens it).
 
+## CrushFishing Insights (your numbers, laid out like Instagram)
+
+Your reels in an Instagram-style grid with views, likes and comments, plus views by month and your best reel to turn into a trial reel next. Open it from the **Insights** button on the Trial Reels page, or go to http://127.0.0.1:4748/stats.
+
+Say this in Claude Code to fill it or refresh it: `update my CrushFishing stats`. Tap any reel and press **Re-edit & add to trial rotation**: Claude finds the original clip, gives it a fresh hook, and puts it in Review. Nothing posts without your yes.
+
 ## Install (one time, about 30 minutes)
 
 **1. Homebrew.** Paste this in the **Terminal app** (it asks for your Mac password, and nothing shows as you type):
