@@ -57,6 +57,16 @@ class H(BaseHTTPRequestHandler):
             with LOCK: s = store.sync()
             return self.send(200, json.dumps(store.public(s)))
         if u.path.startswith('/media/'): return self.media(unquote(u.path[7:]))
+        if u.path == '/stats':   # so the page's relative thumbs/ links resolve under /stats/
+            self.send_response(301); self.send_header('Location', '/stats/'); self.send_header('Content-Length', '0'); self.end_headers(); return
+        if u.path == '/stats/':   # optional stats page: REEL/stats/index.html, rebuilt by REEL/stats/make_stats.py
+            page = store.stats_page()
+            if page is None: return self.send(404, '{"error":"no stats page yet"}')
+            return self.send(200, page.replace(b'__TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
+        if u.path.startswith('/stats/thumbs/'):
+            f = os.path.basename(unquote(u.path[14:])); p = os.path.join(store.REEL, 'stats', 'thumbs', f)
+            if not re.fullmatch(r'[\w.-]+\.jpg', f) or not os.path.isfile(p): return self.send(404, '{"error":"not found"}')
+            return self.send(200, open(p, 'rb').read(), 'image/jpeg')
         self.send(404, '{"error":"not found"}')
 
     def do_POST(self):
@@ -96,8 +106,10 @@ class H(BaseHTTPRequestHandler):
                 elif act == 'repost': store.repost(s, rid, d.get('platforms'))
                 elif act == 'rerender': store.rerender(s, rid, str(d.get('note', ''))[:2000])
                 elif act == 'settings': store.set_settings(s, d)
+                elif act == 'slot': store.set_slot(s, rid, str(d.get('platform', '')), str(d.get('at', '')))
                 elif act == 'reorder': store.reorder(s, d['ids'])
                 elif act == 'studio': return self.send(200, json.dumps(store.ensure_studio()))
+                elif act == 'remake': return self.send(200, json.dumps(store.remake(d.get('id', ''))))
                 elif act == 'make': return self.send(200, json.dumps(store.ask_terminal(d.get('text', ''))))
                 elif act == 'posted': store.record_post(s, rid, 'mine', str(d.get('url', ''))[:500])
                 else: return self.send(404, '{"error":"unknown action"}')

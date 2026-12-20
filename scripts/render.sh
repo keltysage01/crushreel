@@ -12,9 +12,11 @@ python3 -I -c "import json;[print(f'c{i}',c.get('grade','river')) for i,c in enu
 done
 ev render status "Checking the project for errors"
 hf check --json 2>/dev/null | python3 -I -c "import json,sys;d=json.load(sys.stdin);print('check ok' if d['ok'] else 'CHECK FAILED');sys.exit(0 if d['ok'] else 1)" || { ev render error "Project check failed: fixing needed"; hf check; exit 1; }
-# no-music twin
-rm -rf "$P-nomusic"; cp -R "$P" "$P-nomusic"; rm -rf "$P-nomusic/.hyperframes"
-python3 -I -c "import re,sys;p=sys.argv[1]+'/index.html';s=open(p).read();open(p,'w').write(re.sub(r'<audio[^>]*id=\"music\"[^>]*></audio>','',s))" "$P-nomusic"
+# no-music twin (only when there is music: without it the main render already is the no-music copy)
+HASMUSIC=0; grep -q 'id="music"' "$P/index.html" && HASMUSIC=1
+rm -rf "$P-nomusic"
+[ $HASMUSIC = 1 ] && { cp -R "$P" "$P-nomusic"; rm -rf "$P-nomusic/.hyperframes"; }
+[ $HASMUSIC = 1 ] && python3 -I -c "import re,sys;p=sys.argv[1]+'/index.html';s=open(p).read();open(p,'w').write(re.sub(r'<audio[^>]*id=\"music\"[^>]*></audio>','',s))" "$P-nomusic"
 mkdir -p "$REEL/out"; OUT="$REEL/out/$NAME"
 finish(){ # $1 raw  $2 final  $3 crf-or-copy
   if [ -z "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$1")" ]; then
@@ -35,15 +37,18 @@ progress(){ # read render output, send % to the studio
 }
 echo "rendering $NAME ..."; ev render status "Rendering the reel frame by frame" '{"pass":"main"}'
 hf render --quality delivery -o "$OUT-raw.mp4" 2>&1 | progress "Rendering" main
-ev render status "Rendering the no-music copy (for a trending song)" '{"pass":"nomusic"}'
-(cd "$P-nomusic" && hf render --quality delivery -o "$OUT-nm-raw.mp4" 2>&1 | progress "No-music copy" nomusic)
+if [ $HASMUSIC = 1 ]; then
+  ev render status "Rendering the no-music copy (for a trending song)" '{"pass":"nomusic"}'
+  (cd "$P-nomusic" && hf render --quality delivery -o "$OUT-nm-raw.mp4" 2>&1 | progress "No-music copy" nomusic)
+fi
 ev render status "Evening out the loudness for phones (-14 LUFS)"
 finish "$OUT-raw.mp4" "$OUT.mp4" copy
 ev render status "Making the smaller share copy"
 finish "$OUT.mp4" "$OUT-share.mp4" crf
-finish "$OUT-nm-raw.mp4" "$OUT-no-music.mp4" crf
+if [ $HASMUSIC = 1 ]; then finish "$OUT-nm-raw.mp4" "$OUT-no-music.mp4" crf; else cp "$OUT-share.mp4" "$OUT-no-music.mp4"; fi
 ev render output "3 files ready" "{\"video\":\"out/$NAME.mp4\",\"share\":\"out/$NAME-share.mp4\",\"nomusic\":\"out/$NAME-no-music.mp4\"}"
 rm -f "$OUT-raw.mp4" "$OUT-nm-raw.mp4"
 python3 -I "$KIT/scripts/verify.py" "$P" "$OUT.mp4"
 ls -lh "$OUT.mp4" "$OUT-share.mp4" "$OUT-no-music.mp4" | awk '{print $5, $9}'
-ev qa ok "Checks passed. Version ready for Connor." "{\"done\":true,\"video\":\"out/$NAME.mp4\"}"
+OWNER=$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1]))['page'].get('owner') or 'Connor')" "$REEL/pipeline/brand.json" 2>/dev/null || echo Connor)
+ev qa ok "Checks passed. Version ready for $OWNER." "{\"done\":true,\"video\":\"out/$NAME.mp4\"}"

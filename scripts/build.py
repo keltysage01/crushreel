@@ -22,7 +22,9 @@ fmt = E.get('format', 'story')
 if fmt not in ('moment', 'story', 'youtube'): sys.exit('format must be moment, story or youtube')
 W, H = (1920, 1080) if fmt == 'youtube' else (1080, 1920)
 errs, warns = [], []
-emit('rules', 'say', f'Checking the {fmt} edit against Connor\'s rules')
+try: OWNER = json.load(open(f'{REEL}/pipeline/brand.json'))['page'].get('owner') or 'Connor'
+except Exception: OWNER = 'Connor'
+emit('rules', 'say', f'Checking the {fmt} edit against {OWNER}\'s rules')
 # --- rule checks ---------------------------------------------------------
 BAD = re.compile(r'(pov|follow|subscribe|link in bio|wait for it|!|[\U0001F300-\U0001FAFF\u2600-\u27BF])', re.I)
 if E.get('hook') and BAD.search(E['hook']): errs.append('hook breaks the style rules (no POV, emoji, "!" or calls to action)')
@@ -36,6 +38,8 @@ def silences(src):
         if 'start' in k: cur = v
         elif cur is not None: s.append((cur, v)); cur = None
     return s
+def dur(p):
+    return float(subprocess.run(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',p],capture_output=True,text=True).stdout.strip() or 0)
 def quiet(src, t):
     """True if the audio is a real micro-pause at t (every 20 ms window within +-60 ms under -30 dB)."""
     r = subprocess.run(['ffmpeg','-hide_banner','-ss',f'{max(t-0.06,0):.3f}','-t','0.12','-i',f'{REEL}/work/{src}.mp4','-af',
@@ -52,6 +56,7 @@ for i, c in enumerate(E['clips']):
     if c.get('audio', True) and s is not None:
         for edge, t in (('in', c['in']), ('out', c['out'])):
             if t == 0: continue
+            if edge == 'out' and t >= dur(f"{REEL}/work/{c['src']}.mp4") - 0.05: continue   # the clip's own last frame is not a cut
             if not any(a - 0.15 <= t <= b + 0.15 for a, b in s) and not quiet(c['src'], t):
                 sug = next((round(t + d, 2) for k in range(1, 16) for d in (k * 0.02, -k * 0.02) if quiet(c['src'], t + d)), None)
                 errs.append(f"clip {i} ({c['src']}) {edge}={t}: not in a quiet spot, a word may be cut. " + (f"Nearest quiet point: {sug}" if sug is not None else f"Use a safe point from captions/{c['src']}.lines.txt"))
@@ -82,6 +87,10 @@ proj = f'{REEL}/reels/{name}-v{N}'
 if redo: shutil.rmtree(proj, ignore_errors=True); shutil.rmtree(proj + '-nomusic', ignore_errors=True)
 shutil.copytree(f'{KIT}/template', proj)
 os.makedirs(f'{proj}/assets', exist_ok=True)
+# a creator's own hook look: <REEL_HOME>/hook/hook.html (+ any font files beside it) replaces the default black-box hook
+if os.path.exists(f'{REEL}/hook/hook.html'):
+    for fn in os.listdir(f'{REEL}/hook'):
+        shutil.copy(f'{REEL}/hook/{fn}', f'{proj}/compositions/hook.html' if fn == 'hook.html' else f'{proj}/assets/fonts/{fn}')
 F = 0.06; t = 0; vids = []; starts = []
 for i, c in enumerate(E['clips']):
     src = f"assets/{c['src']}.mp4"
@@ -101,7 +110,9 @@ h = h.replace('data-width="1080" data-height="1920"', f'data-width="{W}" data-he
 if fmt == 'youtube': h = h.replace('top:430px', 'top:120px')
 open(f'{proj}/compositions/hook.html', 'w').write(h)
 fd0 = open(f'{proj}/compositions/fade.html').read().replace('data-width="1080" data-height="1920"', f'data-width="{W}" data-height="{H}"'); open(f'{proj}/compositions/fade.html', 'w').write(fd0)
-hook_div = (f'<div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="4.4" data-track-index="2" data-track-kind="graphics" data-width="{W}" data-height="{H}" style="position:absolute;inset:0;z-index:10"></div>' if lines else '')
+HD = round(float(E.get('hook_secs', 4.4)), 2)
+h = open(f'{proj}/compositions/hook.html').read().replace('data-duration="4.4"', f'data-duration="{HD}"').replace('__HOOKEND__', str(round(HD - 0.45, 2))).replace('__HOOKTOP__', str(int(E.get('hook_top', 360)))).replace('/*__HOOKSHADE__*/', '#hook-box .line{background:rgba(0,0,0,.34);border-radius:14px;padding:4px 18px;box-shadow:0 0 28px 14px rgba(0,0,0,.34)}' if E.get('hook_shade') else ''); open(f'{proj}/compositions/hook.html', 'w').write(h)
+hook_div = (f'<div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="{HD}" data-track-index="2" data-track-kind="graphics" data-width="{W}" data-height="{H}" style="position:absolute;inset:0;z-index:10"></div>' if lines else '')
 fs = round(TOTAL - 1.6, 2)
 fade_div = '' if fmt == 'moment' else f'<div id="fade" data-composition-id="fade" data-composition-src="compositions/fade.html" data-start="{fs}" data-duration="1.6" data-track-index="3" data-track-kind="graphics" data-width="{W}" data-height="{H}" style="position:absolute;inset:0;z-index:20"></div>'
 fd = open(f'{proj}/compositions/fade.html').read().replace('data-duration="1.8"', 'data-duration="1.6"').replace('duration:1.7', 'duration:1.5'); open(f'{proj}/compositions/fade.html', 'w').write(fd)

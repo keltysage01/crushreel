@@ -45,7 +45,7 @@ function studioLogo(){
 }
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('[data-ic]').forEach(el => el.outerHTML = ic(el.dataset.ic));
-  const L = document.getElementById('slogo'); if (L) L.innerHTML = studioLogo();
+  const L = document.getElementById('slogo'); if (L) L.innerHTML = SETTINGS.logo || studioLogo();
   const p = document.getElementById('pin'); if (p && !p.querySelector('svg')) p.insertAdjacentHTML('afterbegin', ic('pin'));
 });
 
@@ -580,6 +580,23 @@ body:not(.more) .vlabel{display:none}
 body:not(.more) .result .acts button,body:not(.more) .result .acts .air{background:transparent;color:var(--text);border:1px solid rgba(240,234,222,.22);box-shadow:none;border-radius:999px}
 body:not(.more) .result .acts button:hover{border-color:var(--text)}
 body:not(.more) .result .saved{color:var(--dim)}
+
+/* ===== BUILDING: while the robots work, the live edit takes over (clips, words, the robots' steps) ===== */
+.livehero{display:none}
+body.building:not(.more) .livehero{display:flex;align-items:center;gap:14px;padding:16px 18px;background:linear-gradient(rgba(61,220,151,.14),rgba(61,220,151,.04));border-bottom:1px solid rgba(61,220,151,.35)}
+.livehero b{display:block;font:800 22px/1.1 var(--fd);color:var(--text)}
+.livehero small{display:block;margin-top:4px;font-size:14px;color:var(--dim)}
+.livehero .ldot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--rules);animation:livepulse 1.4s infinite}
+body.building:not(.more) .main{grid-template-columns:300px 1fr minmax(380px,440px)}
+body.building:not(.more) .left.more-only{display:grid!important}
+body.building:not(.more) .events.more-only{display:block!important}
+body.building:not(.more) .notes{display:none}
+body.building:not(.more) .result{display:none}
+body.building:not(.more) .tline .ph::after{content:'Building live…';color:var(--rules)}
+@media (max-width:860px){
+  body.building:not(.more) .left.more-only{display:none!important}
+  body.building:not(.more) .events.more-only{max-height:46vh;overflow:auto}
+}
 </style>
 </head>
 <body>
@@ -626,6 +643,7 @@ body:not(.more) .result .saved{color:var(--dim)}
     </div>
     <div class="panel feed">
       <div class="ph more-only">Robot feed <span class="n" id="nev">0 steps</span></div>
+      <div class="livehero" id="livehero"><span class="ldot"></span><div><b>Making your video, live</b><small>Watch the robots cut it. The steps come back when it's ready.</small></div></div>
       <div class="proof more-only" id="proof"></div>
       <div class="result" id="result">
         <div class="saved" id="rsaved"></div>
@@ -677,6 +695,7 @@ body:not(.more) .result .saved{color:var(--dim)}
   </div>
 </div>
 <script>
+/*__STUDIO_BRAND__*/
 // ===== APPLY SETTINGS =====
 const BOTS = Object.fromEntries(Object.entries(SETTINGS.robots).map(([k, r]) => [k, {name:r.name, c:r.color, hex:r.color, idle:r.idle}]));
 (() => { const R = document.documentElement.style, T = SETTINGS.theme, L = SETTINGS.layout;
@@ -722,7 +741,7 @@ function reset(){
   setLive('idle'); drawRuler(70); movePlayhead(0);
 }
 
-function setLive(m){ const l = $('live'); l.className = 'live' + (m === 'on' ? ' on' : m === 'done' ? ' done' : ''); $('livet').textContent = m === 'on' ? 'LIVE' : m === 'done' ? 'DONE' : 'IDLE'; }
+function setLive(m){ document.body.classList.toggle('building', m === 'on'); const l = $('live'); l.className = 'live' + (m === 'on' ? ' on' : m === 'done' ? ' done' : ''); $('livet').textContent = m === 'on' ? 'LIVE' : m === 'done' ? 'DONE' : 'IDLE'; }
 
 // which robot shows a step: the scripts write prep/story/rules/render/qa, and the crew
 // splits that work so hooks, captions and music each get their own robot.

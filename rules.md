@@ -62,3 +62,4 @@ From 12 channels: hits get 10-25× a channel's typical views and keep earning fo
 ## Connor's notes (add new ones below, with the date)
 - 2026-12-19 (steelhead test reel, 9 rounds with Kelty): rejected word-by-word captions, the "POV" hook, "Follow for more", the vague "December in the canyon" and a piano documentary track. Approved: a cold open on the buddy's call, "700 miles from the ocean", "The Long Road" at the release, muting the garbled underwater talk, ending on Connor walking away in the canyon, and trimming "seven hundred-ish… ballpark… five hundred, seven hundred" down to "700, yeah. A long ways."
 - 2026-12-19: never more than 3 versions of a video. Get it right in version 1.
+- 2026-12-19 (steelhead-studio v3, "fix ending"): end on the fish actually swimming away underwater, not on the fish still in hands. Let the release play out, then fade.

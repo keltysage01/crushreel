@@ -1,6 +1,6 @@
 """CrushReel Studio server: shows the robots' live work in the browser.
 Runs only on this Mac (127.0.0.1). Usage: server.py [port]"""
-import json, math, os, re, sys, time, mimetypes, secrets, subprocess, threading
+import html, json, math, os, re, sys, time, mimetypes, secrets, subprocess, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -73,6 +73,20 @@ def lines_for(clip):
     return out
 
 
+
+def branded(page):
+    """A folder's own editor look: "studio" in <REEL_HOME>/pipeline/brand.json (title, logo, theme, robots, labels, fonts)
+    is merged over the SETTINGS in index.html. Connor's folder has none, so his CrushReel editor stays as it is."""
+    try: b = json.load(open(f'{REEL}/pipeline/brand.json')).get('studio')
+    except Exception: b = None
+    if not b: return page
+    for a, z in (b.get('colorSwap') or {}).items(): page = page.replace(a.encode(), z.encode())   # hard-coded CSS colors
+    if b.get('pageTitle'): page = page.replace(b'<title>CrushReel Editor</title>', ('<title>' + html.escape(b['pageTitle']) + '</title>').encode())
+    if b.get('fontsCss'): page = page.replace(b'</head>', ('<link rel="stylesheet" href="' + html.escape(b['fontsCss']) + '"></head>').encode(), 1)
+    js = ('(function m(t,s){for(const k in s){if(s[k]&&typeof s[k]==="object"&&!Array.isArray(s[k])&&t[k]&&typeof t[k]==="object")m(t[k],s[k]);else t[k]=s[k];}})(SETTINGS,'
+          + json.dumps(b).replace('</', '<\\/') + ');')
+    return page.replace(b'/*__STUDIO_BRAND__*/', js.encode(), 1)
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -85,8 +99,8 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path); q = parse_qs(u.query)
         if u.path in ('/', '/index.html'):
-            return self.send(200, open(f'{HERE}/index.html', 'rb').read().replace(b'__TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
-        if u.path == '/api/ping': return self.send(200, '{"ok":true}')
+            return self.send(200, branded(open(f'{HERE}/index.html', 'rb').read().replace(b'__TOKEN__', TOKEN.encode())), 'text/html; charset=utf-8')
+        if u.path == '/api/ping': return self.send(200, json.dumps({'ok': True, 'studio': True, 'home': os.path.basename(REEL)}))
         if u.path in ('/api/health', '/api/fileinfo'):
             if not self.allowed(): return self.send(403, '{"error":"forbidden"}')
             if u.path == '/api/health': return self.send(200, json.dumps(health()))

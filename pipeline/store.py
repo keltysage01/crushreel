@@ -10,7 +10,7 @@ Stages a reel moves through:
   rejected  swiped no (can be brought back)
   replaced  an older version that a newer render took over
 """
-import json, os, re, time, glob
+import json, os, re, sys, time, glob
 from datetime import datetime, timedelta
 
 REEL = os.path.realpath(os.environ.get('REEL_HOME', os.path.expanduser('~/reel-machine')))
@@ -101,7 +101,8 @@ def discover():
     found = {}
     for p in glob.glob(os.path.join(REEL, 'out', '*.mp4')):
         name = os.path.basename(p)[:-4]
-        if name.endswith('-share') or name.endswith('-no-music'): continue
+        if name.endswith(('-share', '-no-music', '-raw', '-nm-raw')): continue   # copies, or a render still in progress
+        if not os.path.exists(os.path.join(REEL, 'out', name + '-share.mp4')): continue   # not finished yet
         f = {'video': f'out/{name}.mp4'}
         for k, suf in (('share', '-share.mp4'), ('nomusic', '-no-music.mp4'), ('check', '-check.jpg')):
             if os.path.exists(os.path.join(REEL, 'out', name + suf)): f[k] = f'out/{name}{suf}'
@@ -118,8 +119,10 @@ def move(s, rid, stage, why, **extra):
 
 def sync():
     """Pick up new renders, let a newer version take over an older one, and plan the posting slots."""
-    s = load(); changed = False
-    for name, info in sorted(discover().items(), key=lambda x: x[1]['made']):
+    s = load(); changed = False; found = discover()
+    for rid in [k for k, r in s['reels'].items() if r['stage'] == 'review' and k not in found]:
+        del s['reels'][rid]; changed = True   # its file is gone (a leftover from an unfinished render)
+    for name, info in sorted(found.items(), key=lambda x: x[1]['made']):
         if name in s['reels']:
             if s['reels'][name]['files'] != info['files']: s['reels'][name]['files'] = info['files']; changed = True
             continue
@@ -152,11 +155,11 @@ def plan_slots(s):
     q = sorted((r for r in s['reels'].values() if r['stage'] == 'queue'), key=lambda r: (r.get('order', 1e12), r['moved']))
     for p in PLATFORMS:
         if p == 'mine': continue
-        taken = {t['slot'] for r in s['reels'].values() for k, t in r.get('targets', {}).items() if k == p and t['status'] in ('scheduled', 'posted') and t.get('slot')}
+        taken = {t['slot'] for r in s['reels'].values() for k, t in r.get('targets', {}).items() if k == p and t.get('slot') and (t['status'] in ('scheduled', 'posted') or t.get('pinned'))}
         free = iter(t for t in slots if t not in taken)
         for r in q:
             t = r['targets'].get(p)
-            if t and t['status'] in ('plan', 'approved'):
+            if t and t['status'] in ('plan', 'approved') and not t.get('pinned'):
                 slot = next(free, None)
                 if t.get('slot') != slot: t['slot'] = slot; changed = True
     return changed
@@ -240,6 +243,18 @@ def repost(s, rid, plats=None):
 def rerender(s, rid, note=''):
     s['reels'][rid]['rerender'] = {'note': note.strip(), 't': now(), 'status': 'waiting'}
     log(s, rid, 'New version asked for' + (': ' + note.strip() if note.strip() else ''), stage='editing')
+
+
+def set_slot(s, rid, plat, at):
+    """The owner picks this post's own day and time ("2026-12-21T09:00", local time), or "" to let the robots plan it again."""
+    t = s['reels'][rid].get('targets', {}).get(plat)
+    if not t or t['status'] not in ('plan', 'approved'): raise ValueError('only a planned post can get a new time')
+    if not at:
+        t.pop('pinned', None); log(s, rid, f'{PLATFORMS[plat][0]}: back to the planned time'); return
+    ts = datetime.strptime(str(at)[:16], '%Y-%m-%dT%H:%M').timestamp()
+    if ts < now() + 600: raise ValueError('pick a time at least 10 minutes from now')
+    t['slot'] = ts; t['pinned'] = True
+    log(s, rid, f'{PLATFORMS[plat][0]}: moved to ' + datetime.fromtimestamp(ts).strftime('%a %b %-d %-I:%M %p'))
 
 
 def set_settings(s, d):
@@ -385,35 +400,74 @@ def photos_check(s):
     return ok
 
 
-def studio_port(): return 4747 if REEL == os.path.realpath(os.path.expanduser('~/reel-machine')) else 4752
+def studio_port():
+    """Connor's studio is 4747. Any other reel folder uses its own (brand.json "studioPort", else 4752), and never
+    borrows a studio that is serving a different folder: the ping says which folder it serves."""
+    if REEL == os.path.realpath(os.path.expanduser('~/reel-machine')): return 4747
+    return int(brand().get('studioPort', 4752))
+
+
+def _studio_home(port):
+    import urllib.request
+    try: d = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/api/ping', timeout=1).read())
+    except Exception: return None          # free port
+    return d.get('home', '?') if d.get('studio') else '?'   # '?' = taken by something else (or an older studio)
 
 
 def ensure_studio():
-    """Start CrushReel Studio (the editor with the timeline) if it isn't running, so the pipeline can open a reel in it."""
-    import subprocess, urllib.request
-    port = studio_port(); url = f'http://127.0.0.1:{port}/'
-    try:
-        urllib.request.urlopen(url + 'api/ping', timeout=1); return {'url': url}
-    except Exception:
-        pass
+    """Start this folder's CrushReel Studio (the editor with the timeline) if it isn't running, so the pipeline can open
+    a reel in it. If the usual port is taken by another folder's studio, use the next free port instead."""
+    import subprocess
+    mine = os.path.basename(REEL); port = studio_port()
+    if port == 4747 and _studio_home(4747) is not None: return {'url': 'http://127.0.0.1:4747/'}   # Connor's, as before
+    for p in range(port, port + 20):
+        h = _studio_home(p)
+        if h == mine: return {'url': f'http://127.0.0.1:{p}/'}
+        if h is None: port = p; break
     kit = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     os.makedirs(os.path.join(REEL, '.studio'), exist_ok=True)
     subprocess.Popen(['python3', '-I', os.path.join(kit, 'studio', 'server.py'), str(port)], env={**os.environ, 'REEL_HOME': REEL},
                      stdout=open(os.path.join(REEL, '.studio', 'server.log'), 'a'), stderr=subprocess.STDOUT, start_new_session=True)
     for _ in range(20):
-        try: urllib.request.urlopen(url + 'api/ping', timeout=1); break
-        except Exception: time.sleep(0.25)
-    return {'url': url}
+        if _studio_home(port) == mine: break
+        time.sleep(0.25)
+    return {'url': f'http://127.0.0.1:{port}/'}
 
 
-def ask_terminal(text):
+def stats_page():
+    """The optional stats page at /stats: rebuild it with REEL/stats/make_stats.py when there is one, then return its bytes (None if none)."""
+    import subprocess
+    d = os.path.join(REEL, 'stats')
+    if os.path.isfile(os.path.join(d, 'make_stats.py')):
+        subprocess.run([sys.executable, '-I', os.path.join(d, 'make_stats.py')], cwd=d, capture_output=True, timeout=30)
+    p = os.path.join(d, 'index.html')
+    return open(p, 'rb').read() if os.path.isfile(p) else None
+
+
+def remake(rid):
+    """The stats page's re-edit button: start Claude Code on brand.json page.remakePrompt for one posted reel.
+    The prompt template may use {id}, {url}, {caption} and {views}, filled from REEL/stats/stats.json."""
+    rid = str(rid)
+    if not re.fullmatch(r'[\w-]{5,40}', rid): raise ValueError('which reel?')
+    tpl = (brand().get('page') or {}).get('remakePrompt')
+    if not tpl: raise ValueError('No remake prompt is set up in brand.json yet.')
+    try: r = next((x for x in json.load(open(os.path.join(REEL, 'stats', 'stats.json')))['reels'] if x['id'] == rid), {})
+    except Exception: r = {}
+    text = tpl.format(id=rid, url=f'https://www.instagram.com/reel/{rid}/', caption=' '.join(str(r.get('caption', '')).split())[:120], views=f"{r.get('views', 0):,}")
+    return ask_terminal(text, slash=False)
+
+
+def ask_terminal(text, slash=True):
     """The Make button: open a Terminal window and start Claude Code on Connor's own words, so he never copies or pastes.
     The words go in as one quoted argument (shell) and as an argv item (AppleScript), so nothing in them can run as a command."""
     import shlex, subprocess
     text = ' '.join(str(text).split())[:1000]
     if not text: raise ValueError('say what to make first')
-    cmd = f'cd {shlex.quote(REEL)} && claude {shlex.quote("/crushreel " + text)}'
     os.makedirs(os.path.join(REEL, '.studio'), exist_ok=True)
+    # Terminal cuts long typed commands short, so the words go in a file and the command only reads it
+    ask = os.path.join(REEL, '.studio', f'ask-{int(time.time() * 1000)}.txt')
+    with open(ask, 'w') as f: f.write(("/crushreel " if slash else "") + text)
+    cmd = f'cd {shlex.quote(REEL)} && claude "$(cat {shlex.quote(ask)})"'
     with open(os.path.join(REEL, '.studio', 'asked.log'), 'a') as f: f.write(json.dumps({'t': now(), 'text': text}) + '\n')
     if os.environ.get('CRUSH_DRYRUN'): return {'ok': True, 'cmd': cmd, 'dry': True}
     r = subprocess.run(['osascript', '-e', 'on run argv', '-e', 'tell application "Terminal"', '-e', 'activate', '-e',
@@ -443,4 +497,4 @@ def public(s):
         x['totals'] = tot; x['per'] = per; x['nposts'] = len(r['posts'])
         out.append(x)
     return {'settings': s['settings'], 'progress': progress(s), 'reels': out, 'log': s['log'][-80:], 'slots': upcoming_slots(s['settings'], 12),
-            'platforms': {k: v[0] for k, v in PLATFORMS.items()}, 'making': making(), 'sources': brand().get('sources', {}), 'sessions': saved_sessions(), 'studio': f'http://127.0.0.1:{studio_port()}/', 'now': now()}
+            'platforms': {k: v[0] for k, v in PLATFORMS.items()}, 'making': making(), 'sources': brand().get('sources', {}), 'sessions': saved_sessions(), 'studio': ensure_studio()['url'], 'now': now()}

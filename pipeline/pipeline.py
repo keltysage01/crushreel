@@ -16,6 +16,7 @@ Everything the page does, the terminal can do too (Connor asks in plain words, y
   pipeline.py deny <id> [platform]         take a reel (or one platform) off the schedule
   pipeline.py again <id> [platforms]       post a live reel again
   pipeline.py rerender <id> ["note"]       ask for a new version of a winner
+  pipeline.py time <id> <platform> "YYYY-MM-DD HH:MM"|auto   the owner's own day and time for one post
   pipeline.py perday <1-5>                 posts a day per platform
   pipeline.py metricool on|off             after a Metricool tool call works (on) or fails to connect (off)
   pipeline.py level                        his terminal level: how much he does without the page
@@ -91,6 +92,9 @@ def main(a):
         store.repost(s, a[1], a[2].split(',') if len(a) > 2 else None); store.save(s); print('Back in Schedule for another post.')
     elif cmd == 'rerender':
         store.rerender(s, a[1], ' '.join(a[2:])); store.save(s); print('Re-render requested: see `edits`.')
+    elif cmd == 'time':   # time <id> <platform> "YYYY-MM-DD HH:MM" | auto
+        at = '' if a[3] == 'auto' else ' '.join(a[3:]).replace(' ', 'T', 1)
+        store.set_slot(s, a[1], a[2], at); store.save(s); print('Time saved.' if at else 'Back to the planned time.')
     elif cmd == 'perday':
         store.set_settings(s, {'perDay': int(a[1])}); store.save(s); print(f'{s["settings"]["perDay"]} posts a day per platform.')
     elif cmd == 'metricool':

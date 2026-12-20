@@ -493,6 +493,7 @@ body.more .where{display:none}
 .wi .nm2{font-size:17px}.wi .ds{font-size:14.5px}.wi .how p{font-size:15px}
 .wi .pill2{font-size:14px;padding:8px 14px}.wi .act{min-height:48px;font-size:16px;padding:0 20px}
 .wgo{min-height:60px;font-size:19px}.wside h1{font-size:34px}.wside p{font-size:16px}
+.when{all:unset;cursor:pointer;border-bottom:1px dashed currentColor;display:inline-flex;align-items:center;gap:4px}.when .i{width:13px;height:13px}.when:hover{color:var(--text)}
 </style>
 </head>
 <body>
@@ -1047,7 +1048,7 @@ function drawSchedule(){
     const mine = T.mine && T.mine.status !== 'posted';
     return `<div class="srow ${open ? '' : 'ok'}" data-id="${esc(r.id)}"><div class="mini"><video src="${media(r.files.share || r.files.video)}#t=1" muted preload="metadata"></video></div>
       <div class="nm"><b>${esc(pretty(r.id))}</b><span class="tiny">${r.nposts ? `posted ${r.nposts}× before` : 'first time out'}</span>${srcLine(r)}</div>
-      <div class="where">${Object.entries(T).map(([p, t]) => `<span style="--c:${(PL[p] || {}).color}">${(PL[p] || {}).short || p}${t.slot && p !== 'mine' ? ' · ' + dayShort(t.slot) + ' ' + clock(t.slot) : ''}${t.status === 'scheduled' ? ' · in Metricool' : t.status === 'approved' ? ' · ready' : ''}</span>`).join('') || '<span>Nowhere yet</span>'}</div>
+      <div class="where">${Object.entries(T).map(([p, t]) => `<span style="--c:${(PL[p] || {}).color}">${(PL[p] || {}).short || p}${t.slot && p !== 'mine' ? (t.status === 'plan' || t.status === 'approved' ? ` · <button class="when" data-when="${esc(r.id)}" data-p="${p}" data-at="${t.slot}" title="Change the day and time">${dayShort(t.slot)} ${clock(t.slot)}${t.pinned ? ' (yours)' : ''} ${ic('cal')}</button>` : ' · ' + dayShort(t.slot) + ' ' + clock(t.slot)) : ''}${t.status === 'scheduled' ? ' · in Metricool' : t.status === 'approved' ? ' · ready' : ''}</span>`).join('') || '<span>Nowhere yet</span>'}</div>
       <div class="pills more-only">${pills}</div>
       <div class="acts">${open ? `<button class="ok" data-ok="${esc(r.id)}">${ic('check')}Yes</button>` : ''}${mine ? `<a href="${media(r.files.nomusic || r.files.video)}" download><button title="Save the no-music copy" class="icon-only">${ic('down')}</button></a><button data-posted="${esc(r.id)}" title="I posted it myself">${ic('check')}I posted</button>` : ''}<button class="dn icon-only" data-deny="${esc(r.id)}" title="No: back to Watch" aria-label="No, back to Watch">${ic('x')}</button></div></div>`; })()]),
     '');
@@ -1056,6 +1057,14 @@ function drawSchedule(){
     const next = on.includes(b.dataset.p) ? on.filter(p => p !== b.dataset.p) : on.concat(b.dataset.p); blip('tick'); api('targets', {id: r.id, platforms: next}); });
   rows.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => { const row = b.closest('.srow'); row.querySelectorAll('.pill.plan').forEach((p, k) => setTimeout(() => flyDot(b, p, '#3dffa0'), k * 90));
     blip('ok'); setTimeout(() => api('approve', {ids: [b.dataset.ok]}).then(() => toast('Ready for Metricool')), 350); });
+  rows.querySelectorAll('[data-when]').forEach(b => b.onclick = () => {   // pick this post's own day and time
+    const inp = document.createElement('input'); inp.type = 'datetime-local'; const d = new Date(b.dataset.at * 1000), z = n => String(n).padStart(2, '0');
+    inp.value = `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; inp.step = 300;
+    inp.style.cssText = 'position:fixed;opacity:0;pointer-events:none;left:' + b.getBoundingClientRect().left + 'px;top:' + b.getBoundingClientRect().bottom + 'px';
+    document.body.appendChild(inp);
+    inp.onchange = () => { if (inp.value) api('slot', {id: b.dataset.when, platform: b.dataset.p, at: inp.value}).then(() => { blip('tick'); toast('New time saved'); }); inp.remove(); };
+    inp.onblur = () => setTimeout(() => inp.remove(), 300);
+    try { inp.showPicker(); } catch (e) { inp.style.opacity = 1; inp.style.pointerEvents = 'auto'; inp.focus(); } });
   rows.querySelectorAll('[data-deny]').forEach(b => b.onclick = () => { blip('no'); api('deny', {id: b.dataset.deny}).then(() => toast('Back in Watch')); });
   rows.querySelectorAll('[data-posted]').forEach(b => b.onclick = () => api('posted', {id: b.dataset.posted}).then(() => { blip('win'); burst(innerWidth/2, innerHeight/2, ['#F06C1E','#F0EADE','#8fb8d8']); comboText('Live', 'var(--accent)'); }));
   if (!schedSeen && toOk.length) { const steps = toOk.slice(0, 8);
