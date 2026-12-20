@@ -484,12 +484,13 @@ const robotSVG = hex => `<svg viewBox="0 0 34 34" overflow="visible"><rect class
   <rect x="5" y="8" width="24" height="20" rx="6" fill="${hex}" opacity=".18" stroke="${hex}" stroke-width="1.6"/>
   <rect x="9" y="13" width="16" height="8" rx="4" fill="#0c0e11"/><circle class="eye" cx="13.5" cy="17" r="2" fill="${hex}"/><circle class="eye" cx="20.5" cy="17" r="2" fill="${hex}"/>
   <rect x="13" y="24" width="8" height="1.6" rx=".8" fill="${hex}"/></svg>`;
-const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s/60), r = Math.floor(s%60); return `${m}:${String(r).padStart(2,'0')}`; };
+const fmtT = s => { s = Math.max(0, +s || 0); const m = Math.floor(s/60), r = Math.floor(s%60); return `${m}:${String(r).padStart(2,'0')}`; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
-let S; // state
+let S, gen = 0; // state; gen goes up on every reset, so late async work from before it is skipped
 function reset(){
-  S = {clips:{}, lines:{}, plan:null, cutChecks:[], qaCuts:[], t0:null, last:null, done:false, rendering:false, count:0, botCount:{}, activeUntil:{}, final:null, work:{}, filter:null, proof:{checks:0, cuts:0, warns:0, files:0, frames:0}};
+  gen++;
+  S = {clips:{}, lines:{}, linesP:{}, plan:null, cutChecks:[], planChecks:[], qaCuts:[], t0:null, last:null, done:false, rendering:false, count:0, botCount:{}, activeUntil:{}, final:null, work:{}, filter:null, proof:{checks:0, cuts:0, warns:0, files:0, frames:0}};
   const crewList = Object.entries(BOTS).filter(([k]) => k !== 'connor'); document.documentElement.style.setProperty('--nbots', crewList.length);
   Object.values(busyT).forEach(clearTimeout); lastCrew = null;
   $('robots').innerHTML = crewList.map(([k,b]) => `<div class="bot" id="bot-${k}" style="--c:${b.c}"><div class="av">${robotSVG(b.hex)}<i class="ring"></i><i class="sp" style="--a:20deg"></i><i class="sp" style="--a:140deg"></i><i class="sp" style="--a:260deg"></i><b class="yay">✓</b></div><div style="min-width:0;flex:1"><div class="nm">${b.name}</div><div class="task" id="task-${k}">${b.idle}</div><div class="dots" id="dots-${k}"></div></div><div class="side"><span class="cnt" id="cnt-${k}"></span><span class="tm" id="tm-${k}"></span></div></div>`).join('');
@@ -574,6 +575,7 @@ async function fileAct(act){
 $('rair').onclick = () => fileAct('airdrop'); $('rfinder').onclick = () => fileAct('reveal'); $('rcopy').onclick = () => fileAct('copy');
 async function showResult(e){
   const d = e.data || {}, P = S.plan; const phone = d.share || d.video;
+  if (!phone) return;   // an output event with no file: nothing to show
   S.result = {phone, main:d.video};
   const name = phone.split('/').pop();
   let size = '';
@@ -582,7 +584,7 @@ async function showResult(e){
   $('rsaved').innerHTML = `✓ Saved <span>${esc(name)}${size ? ' · ' + size : ''}${dims ? ' · ' + dims : ''}</span>`;
   const v = $('vid'); v.addEventListener('loadedmetadata', () => { if (v.videoWidth && S.view === 'final') $('rsaved').innerHTML = `✓ Saved <span>${esc(name)}${size ? ' · ' + size : ''} · ${v.videoWidth}×${v.videoHeight}</span>`; }, {once:true});
   // time: from the start of this version (session start, or Connor's notes) to the finished file
-  const start = S.versionStart || S.t0, made = Math.max(0, e.t - start);
+  const start = S.versionStart || S.t0 || e.t, made = Math.max(0, (e.t - start) || 0);
   const clips = Object.values(S.clips), raw = clips.reduce((a, c) => a + (c.dur || 0), 0), reel = P ? P.total : 0;
   $('rtime').innerHTML = `<div><b>${fmtT(made)}</b><small>robots' time for this version${S.versionStart ? ' (from your notes)' : ''}</small></div>`
     + `<div><b>${fmtT(raw)} → ${fmtT(reel)}</b><small>raw footage → finished reel</small></div>`
@@ -633,20 +635,24 @@ function addFeed(e, animate){
   const icon = {ok:'<span class="ok">✓</span> ', warn:'<span class="wn">!</span> ', error:'<span class="er">✕</span> '}[e.kind] || '';
   const d = document.createElement('div'); d.className = `ev ${e.kind} ${e.crew || e.who}`; d.dataset.c = e.crew || e.who;
   if (S.filter && d.dataset.c !== S.filter) d.classList.add('hide');
-  const rel = S.t0 ? fmtT(e.t - S.t0) : '0:00';
+  const rel = S.t0 && e.t ? fmtT(e.t - S.t0) : '0:00';
   d.innerHTML = `${robotSVG(b.hex)}<div><div class="who" style="color:${b.c}">${b.name}<time>${rel}</time></div><div class="msg">${icon}<span class="txt"></span></div></div>`;
-  const box = $('events'); box.appendChild(d);
+  const box = $('events'), stick = nearBottom(box); box.appendChild(d);
+  // keep the feed short so a long session stays fast (keep the reading spot if Connor scrolled up)
+  while (box.children.length > FEED_MAX) { const f = box.firstChild, h = f.offsetHeight; f.remove(); if (!stick) box.scrollTop -= h; }
   const txt = d.querySelector('.txt'); const full = e.msg || '';
-  if (e.kind === 'progress') { txt.innerHTML = esc(full) + `<div class="bar"><i style="width:${e.data.pct||0}%"></i></div>`; }
+  if (e.kind === 'progress') { txt.innerHTML = esc(full) + `<div class="bar"><i style="width:${+(e.data && e.data.pct) || 0}%"></i></div>`; }
   else if (animate && full.length) {
     let i = 0; const step = Math.max(1, Math.round(full.length / 40));
     txt.innerHTML = '<span class="cursor"></span>';
-    const tick = () => { i = Math.min(full.length, i + step); txt.innerHTML = esc(full.slice(0, i)) + (i < full.length ? '<span class="cursor"></span>' : ''); box.scrollTop = box.scrollHeight; if (i < full.length) setTimeout(tick, SETTINGS.typingSpeed); };
+    const tick = () => { const s = nearBottom(box); i = Math.min(full.length, i + step); txt.innerHTML = esc(full.slice(0, i)) + (i < full.length ? '<span class="cursor"></span>' : ''); if (s) box.scrollTop = box.scrollHeight; if (i < full.length) setTimeout(tick, SETTINGS.typingSpeed); };
     tick();
   } else txt.textContent = full;
-  box.scrollTop = box.scrollHeight;
+  if (stick) box.scrollTop = box.scrollHeight;
   return d;
 }
+// only follow new rows when Connor is already at the bottom, so he can scroll up and read during a live edit
+const FEED_MAX = 500, nearBottom = box => box.scrollHeight - box.scrollTop - box.clientHeight < 60;
 let progRow = null;
 
 // ===== MEDIA BIN + TRANSCRIPT =====
@@ -667,9 +673,16 @@ function upsertClip(d){
   if (label) { st.textContent = label; st.classList.toggle('done', d.state === 'done'); }
   document.querySelectorAll('.tile').forEach(x => x.classList.toggle('work', x === t && (d.state === 'converting' || d.state === 'listening')));
 }
-async function loadLines(clip){
-  if (S.lines[clip]) return S.lines[clip];
-  const r = await fetch('/api/lines?clip=' + encodeURIComponent(clip)); const L = await r.json(); S.lines[clip] = L;
+function loadLines(clip){   // one fetch per clip, even if asked twice before it comes back
+  if (!S.linesP[clip]) { const g = gen;
+    S.linesP[clip] = fetch('/api/lines?clip=' + encodeURIComponent(clip)).then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(L => g === gen ? drawLines(clip, Array.isArray(L) ? L : []) : [])
+      .catch(() => { if (g === gen) delete S.linesP[clip]; return []; });   // a failed fetch counts as no lines (and can be tried again)
+  }
+  return S.linesP[clip];
+}
+function drawLines(clip, L){
+  S.lines[clip] = L;
   const box = $('trans'); const h = document.createElement('div'); h.className = 'tclip'; h.textContent = clip; box.appendChild(h);
   L.forEach(l => { const d = document.createElement('div'); d.className = 'tl-line'; d.id = `ln-${clip}-${l.id}`; d.innerHTML = `<span class="tc">${fmtT(l.in)}</span><span>${esc(l.text)}</span>`; box.appendChild(d); });
   const total = Object.values(S.lines).reduce((a, x) => a + x.length, 0); $('nlines').textContent = total + ' lines'; drawProof();
@@ -740,7 +753,7 @@ function buildTimeline(animate){
   if (P.fade != null) block('hook', 'f', P.fade, P.total - P.fade, 'fade', d + 400, animate);
   // cut markers from the rules checks
   const cuts = []; P.clips.forEach((c, k) => { if (k > 0) cuts.push({t:c.start, k}); });
-  cuts.forEach((m, n) => { const ok = !S.cutChecks.some(x => x.cut === m.k && x.good === false); marker(m.t, ok ? 'var(--rules)' : 'var(--err)', ok ? '✓' : '✕', d + 500 + n*160, animate); });
+  cuts.forEach((m, n) => { const ok = !S.planChecks.some(x => x.cut === m.k && x.good === false); marker(m.t, ok ? 'var(--rules)' : 'var(--err)', ok ? '✓' : '✕', d + 500 + n*160, animate); });
   S.qaCuts.forEach(t => marker(t, 'var(--qa)', '✓', 0, false));
   if (S.lines) markLines(animate);
   return d;
@@ -797,10 +810,10 @@ function apply(e, animate){
   animNow = !!animate; e.crew = crewOf(e); botActive(e.crew, e.msg, e); countProof(e);
   if (e.kind === 'progress') {
     if (!progRow || progRow.dataset.pass !== d.pass) { progRow = addFeed(e, false); progRow.dataset.pass = d.pass; }
-    else { progRow.querySelector('.txt').innerHTML = esc(e.msg) + `<div class="bar"><i style="width:${d.pct}%"></i></div>`; }
-    S.rendering = true; $('overlay').classList.add('on'); $('ovpct').textContent = d.pct + '%';
+    else { progRow.querySelector('.txt').innerHTML = esc(e.msg || '') + `<div class="bar"><i style="width:${+d.pct || 0}%"></i></div>`; }
+    S.rendering = true; $('overlay').classList.add('on'); $('ovpct').textContent = (+d.pct || 0) + '%';
     $('ovsub').textContent = d.pass === 'nomusic' ? 'Rendering the no-music copy' : 'Rendering frame by frame';
-    $('scan').style.top = d.pct + '%';
+    $('scan').style.top = (+d.pct || 0) + '%';
     return;
   }
   progRow = null; addFeed(e, animate);
@@ -814,10 +827,11 @@ function apply(e, animate){
   if (animate && !replaying) speak(e);
   if (e.who === 'rules' && d.cut != null) S.cutChecks.push(d);
   if (e.kind === 'plan') {
-    S.plan = d; S.done = false; setLive('on'); $('pname').textContent = d.name; $('pfmt').textContent = d.format;
+    // the rules checks just before a plan belong to it; QA marks from the last version don't
+    S.plan = d; S.planChecks = S.cutChecks; S.cutChecks = []; S.qaCuts = []; S.done = false; setLive('on'); $('pname').textContent = d.name; $('pfmt').textContent = d.format;
     document.querySelectorAll('#vers i').forEach((i, k) => i.className = k < d.version ? 'on' : '');
     $('frame').classList.toggle('wide', d.W > d.H);
-    Promise.all(d.clips.map(c => loadLines(c.src))).then(() => { buildTimeline(animate); showHook(); drawNotes(); });
+    const g = gen; Promise.all((d.clips || []).map(c => loadLines(c.src))).then(() => { if (g !== gen || S.plan !== d) return; buildTimeline(animate); showHook(); drawNotes(); });
   }
   if (e.who === 'render' && e.kind === 'status' && d.cut != null && S.plan) {
     const b = document.querySelectorAll('#lane-video .blk')[d.cut]; if (b) { b.style.boxShadow = '0 0 0 2px var(--render), 0 0 16px var(--render)'; setTimeout(() => b.style.boxShadow = '', 1200); }
@@ -825,10 +839,10 @@ function apply(e, animate){
   if (e.who === 'qa' && e.kind === 'ok' && d.at != null) { S.qaCuts.push(d.at); if (S.plan) marker(d.at, 'var(--qa)', '✓', 0, animate); }
   if (e.who === 'connor' && e.kind === 'notes') S.versionStart = e.t;
   if (e.kind === 'output' && d.video && e.who === 'render') showResult(e);
-  if (e.kind === 'output' && d.video) { d.video = d.share || d.video;
-    S.rendering = false; $('overlay').classList.remove('on'); S.final = d.video; S.view = 'final';
-    const v = $('vid'); $('empty').style.display = 'none'; v.src = '/media/' + d.video; v.controls = true; v.muted = true; v.loop = false;
-    $('vlabel').textContent = 'Finished · ' + d.video.split('/').pop(); v.play().catch(()=>{}); $('playbtn').classList.add('on');
+  if (e.kind === 'output' && d.video) { const show = d.share || d.video;   // a local copy: the stored event keeps the full-quality path for Replay
+    S.rendering = false; $('overlay').classList.remove('on'); S.final = show; S.view = 'final';
+    const v = $('vid'); $('empty').style.display = 'none'; v.src = '/media/' + show; v.controls = true; v.muted = true; v.loop = false;
+    $('vlabel').textContent = 'Finished · ' + show.split('/').pop(); v.play().catch(()=>{}); $('playbtn').classList.add('on');
   }
   if (e.who === 'qa' && d.done) { S.done = true; setLive('done'); lastCrew = null;
     document.querySelectorAll('.bot').forEach((x, k) => { clearTimeout(busyT[x.id.slice(4)]); x.classList.remove('active', 'prog'); x.classList.add('done'); setTimeout(() => cheer(x.id.slice(4)), k * 120); }); }
@@ -1087,20 +1101,25 @@ always = false; setAlways(!!SETTINGS.voice.alwaysListening);
 if (window.speechSynthesis) speechSynthesis.getVoices();
 
 // ===== LIVE (stream from the robots) + REPLAY =====
-let all = [], replaying = false, es;
+let all = [], replaying = false, replayT = null, es;
+function stopReplay(){ clearTimeout(replayT); replayT = null; replaying = false; }
 function connect(){
+  // the server gives each event an id, and a reconnect carries on from the last one (no doubled clips or rows).
+  // A new connection starts with "reset", so the page clears before the server sends the session again.
   es = new EventSource('/api/events');
-  es.onmessage = m => { const e = JSON.parse(m.data); all.push(e); if (!replaying) apply(e, live); };
-  es.addEventListener('reset', () => { all = []; reset(); });
+  es.onmessage = m => { let e; try { e = JSON.parse(m.data); } catch (_) { return; } all.push(e); if (!replaying) apply(e, live); };
+  es.addEventListener('reset', () => { stopReplay(); all = []; reset(); });
 }
 let live = false;
 reset(); connect(); checkSetup(true);
 setTimeout(() => { live = true; }, 900); // events already in the file show at once; new ones animate
 setInterval(() => { if (S.t0) $('clock').textContent = fmtT((S.done || replaying ? S.last : Date.now()/1000) - S.t0); }, 500);
 $('replay').onclick = () => {
-  if (!all.length) return; replaying = true; reset(); const evs = all.slice(); let k = 0;
-  const next = () => { if (k >= evs.length) { replaying = false; return; } const e = evs[k++]; apply(e, true);
-    const gap = k < evs.length ? Math.min(1400, Math.max(260, (evs[k].t - e.t) * 1000)) : 0; setTimeout(next, evs[k] && evs[k].kind === 'progress' ? 120 : gap); };
+  if (!all.length) return; stopReplay(); replaying = true; reset(); const evs = all.slice(); let k = 0;   // a second click restarts it
+  const next = () => {
+    if (k >= evs.length) { stopReplay(); all.slice(evs.length).forEach(e => apply(e, false)); return; }   // then catch up on what came in live meanwhile
+    const e = evs[k++]; apply(e, true);
+    const gap = k < evs.length ? Math.min(1400, Math.max(260, (evs[k].t - e.t) * 1000)) : 0; replayT = setTimeout(next, evs[k] && evs[k].kind === 'progress' ? 120 : gap); };
   next();
 };
 </script>

@@ -170,8 +170,15 @@ class H(BaseHTTPRequestHandler):
     def stream(self):
         self.send_response(200)
         self.send_header('Content-Type', 'text/event-stream'); self.send_header('Cache-Control', 'no-store'); self.end_headers()
-        pos = 0; last = time.time()
+        # each event's id is its byte offset in events.jsonl. A reconnect (Mac sleep, blip, server restart) sends
+        # Last-Event-ID, so we carry on from there. A new page, or a feed that was cleared, starts with a reset.
+        size = os.path.getsize(EVENTS) if os.path.exists(EVENTS) else 0
+        try: pos = int(self.headers.get('Last-Event-ID') or -1)
+        except ValueError: pos = -1
+        last = time.time()
         try:
+            if not 0 <= pos <= size:
+                pos = 0; self.wfile.write(b'event: reset\ndata: {}\n\n'); self.wfile.flush()
             while True:
                 size = os.path.getsize(EVENTS) if os.path.exists(EVENTS) else 0
                 if size < pos:  # feed was cleared: start over
@@ -179,9 +186,10 @@ class H(BaseHTTPRequestHandler):
                 if size > pos:
                     with open(EVENTS, 'rb') as f:
                         f.seek(pos); chunk = f.read(size - pos)
-                    keep = chunk.rfind(b'\n') + 1; pos += keep
-                    for ln in chunk[:keep].splitlines():
-                        if ln.strip(): self.wfile.write(b'data: ' + ln + b'\n\n')
+                    keep = chunk.rfind(b'\n') + 1; at = pos; pos += keep
+                    for ln in chunk[:keep].split(b'\n'):
+                        at += len(ln) + 1
+                        if ln.strip(): self.wfile.write(b'id: %d\ndata: ' % min(at, pos) + ln.strip() + b'\n\n')
                     self.wfile.flush(); last = time.time()
                 elif time.time() - last > 15:
                     self.wfile.write(b': ping\n\n'); self.wfile.flush(); last = time.time()
