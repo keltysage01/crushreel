@@ -42,7 +42,7 @@ Spoken clips use the lines.txt in/out numbers exactly. To drop a line in the mid
 **5. One message to Connor:** the plan in 5-7 short lines (what happens, in order, about how long), plus the hook sheet, titles or thumbnails. Ask: "Pick one, and tell me anything to change in the plan." Wait.
 
 **6. Build version 1:** write `~/reel-machine/reels/<name>.edit.json` (format at the top of `build.py`; set `"format"` to `moment`, `story` or `youtube`). Grade `river` above water and `underwater` underwater. Music:
-- **story:** `{"file": "music/the-long-road.mp3", "from_clip": <the release clip>, "volume": 0.55}`
+- **story:** `{"file": "music/the-long-road.mp3", "from_clip": <the release clip>, "volume": 0.55}`. If `$KIT/music/the-long-road.mp3` is missing, build.py makes it a no-music version on its own: tell Connor once that he can download "The Long Road" free from mixkit.co for the music version.
 - **moment:** usually `null` (Connor adds a trending song in Instagram)
 - **youtube:** low (0.25-0.35) under scenery
 Then: `python3 $KIT/scripts/build.py <edit file>` → `bash $KIT/scripts/render.sh <project folder it printed>`

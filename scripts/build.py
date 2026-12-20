@@ -58,8 +58,11 @@ for i, c in enumerate(E['clips']):
                 emit('rules', 'error', f"Cut at {t:.2f}s in {c['src']} would clip a word" + (f", moving it to {sug}" if sug is not None else ''), clip=c['src'], at=t, cut=i, edge=edge, good=False)
             else: emit('rules', 'ok', f"Cut at {t:.2f}s in {c['src']} lands in silence", clip=c['src'], at=t, cut=i, edge=edge, good=True)
 m = E.get('music')
+if m and not os.path.exists(os.path.join(KIT, m['file'])) and not os.path.exists(m['file']):
+    warns.append(f"music file {m['file']} not found, so this version has no music (download it free from mixkit.co, see the README)")
+    emit('rules', 'warn', 'No music track on this Mac yet, so this version has no music. The no-music copy is still made for a trending song.')
+    m = None; E['music'] = None
 if m:
-    if not os.path.exists(os.path.join(KIT, m['file'])) and not os.path.exists(m['file']): errs.append(f"music file {m['file']} not found")
     if m['from_clip'] == 0 and fmt == 'story': errs.append('story: music must not start at the beginning, start it at the release')
     if fmt == 'moment': warns.append('moment: usually no music in the file, so Connor adds a trending song in Instagram')
     for j, c in enumerate(E['clips'][m['from_clip']:], m['from_clip']):
