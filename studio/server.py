@@ -1,6 +1,6 @@
 """CrushReel Studio server: shows the robots' live work in the browser.
 Runs only on this Mac (127.0.0.1). Usage: server.py [port]"""
-import json, os, re, sys, time, mimetypes, secrets
+import json, os, re, sys, time, mimetypes, secrets, subprocess
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 
@@ -10,7 +10,45 @@ EVENTS = f'{REEL}/.studio/events.jsonl'
 MEDIA_DIRS = ('work', 'out', 'hooks')
 NOTES = f'{REEL}/.studio/notes'
 TOKEN = secrets.token_hex(16)  # only the studio page knows this, so other websites can't send notes
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'scripts')); from ev import emit
+KIT = os.path.dirname(HERE)
+OUT = os.path.join(REEL, 'out')
+sys.path.insert(0, os.path.join(KIT, 'scripts')); from ev import emit
+_health = {'t': 0, 'data': None}
+
+
+def health():
+    """Run setup-check.sh (read-only checks) and turn its OK/MISSING lines into lights. Cached 20 s."""
+    if _health['data'] and time.time() - _health['t'] < 20: return _health['data']
+    items = []
+    try:
+        r = subprocess.run(['bash', os.path.join(KIT, 'scripts', 'setup-check.sh')], capture_output=True, text=True, timeout=40)
+        for ln in r.stdout.splitlines():
+            m = re.match(r'(OK|MISSING)\s+(.+?)(?:\s+->\s+(.*))?$', ln.strip())
+            if m: items.append({'name': m[2].strip(), 'ok': m[1] == 'OK', 'fix': (m[3] or '').strip()})
+    except Exception as e:
+        items.append({'name': 'setup check', 'ok': False, 'fix': f'could not run setup-check.sh ({e.__class__.__name__})'})
+    _health.update(t=time.time(), data=items)
+    return items
+
+
+def out_file(rel):
+    """Only files inside ~/reel-machine/out are allowed."""
+    p = os.path.realpath(os.path.join(REEL, str(rel or '')))
+    return p if p.startswith(OUT + os.sep) and os.path.isfile(p) else None
+
+
+AIRDROP_JXA = '''
+ObjC.import('AppKit');
+function run(argv) {
+  $.NSApplication.sharedApplication.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  var svc = $.NSSharingService.sharingServiceNamed($.NSSharingServiceNameSendViaAirDrop);
+  var items = $([$.NSURL.fileURLWithPath(argv[0])]);
+  if (!svc.canPerformWithItems(items)) return 'no';
+  $.NSApplication.sharedApplication.activateIgnoringOtherApps(true);
+  svc.performWithItems(items);
+  $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(180));
+  return 'ok';
+}'''
 
 
 def lines_for(clip):
@@ -37,6 +75,12 @@ class H(BaseHTTPRequestHandler):
         if u.path in ('/', '/index.html'):
             return self.send(200, open(f'{HERE}/index.html', 'rb').read().replace(b'__TOKEN__', TOKEN.encode()), 'text/html; charset=utf-8')
         if u.path == '/api/ping': return self.send(200, '{"ok":true}')
+        if u.path in ('/api/health', '/api/fileinfo'):
+            if not self.allowed(): return self.send(403, '{"error":"forbidden"}')
+            if u.path == '/api/health': return self.send(200, json.dumps(health()))
+            p = out_file(q.get('path', [''])[0])
+            if not p: return self.send(404, '{"error":"not found"}')
+            return self.send(200, json.dumps({'size': os.path.getsize(p), 'name': os.path.basename(p), 'folder': OUT}))
         if u.path == '/api/lines': return self.send(200, json.dumps(lines_for(q.get('clip', [''])[0])))
         if u.path == '/api/events': return self.stream()
         if u.path.startswith('/media/'): return self.media(unquote(u.path[7:]))
@@ -44,9 +88,9 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        ok_origin = self.headers.get('Origin') in (None, f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}')
-        if u.path != '/api/notes' or self.headers.get('X-Studio-Token') != TOKEN or not ok_origin:
+        if u.path not in ('/api/notes', '/api/reveal', '/api/airdrop', '/api/copy') or not self.allowed():
             return self.send(403, '{"error":"forbidden"}')
+        if u.path != '/api/notes': return self.file_action(u.path[5:])
         try:
             n = int(self.headers.get('Content-Length', 0))
             if n > 100000: return self.send(413, '{"error":"too big"}')
@@ -62,6 +106,37 @@ class H(BaseHTTPRequestHandler):
         os.replace(tmp, f'{NOTES}/pending.json')
         emit('connor', 'notes', f'Sent {len(notes)} note' + ('s' if len(notes) > 1 else '') + ' for the next version', notes=notes)
         self.send(200, json.dumps({'ok': True, 'count': len(notes)}))
+
+    def allowed(self):
+        ok_origin = self.headers.get('Origin') in (None, f'http://127.0.0.1:{self.server.server_port}', f'http://localhost:{self.server.server_port}')
+        return ok_origin and self.headers.get('X-Studio-Token') == TOKEN
+
+    def file_action(self, act):
+        """Open in Finder, AirDrop or copy the path of a finished reel (only files in ~/reel-machine/out)."""
+        try:
+            n = int(self.headers.get('Content-Length', 0))
+            d = json.loads(self.rfile.read(min(n, 10000)) or b'{}')
+        except Exception:
+            return self.send(400, '{"error":"bad request"}')
+        p = out_file(d.get('path'))
+        if not p: return self.send(404, '{"error":"only finished reels in ~/reel-machine/out"}')
+        try:
+            if act == 'reveal':
+                subprocess.run(['open', '-R', p], timeout=10)
+            elif act == 'copy':
+                subprocess.run(['pbcopy'], input=p, text=True, timeout=5)
+            elif act == 'airdrop':
+                pr = subprocess.Popen(['osascript', '-l', 'JavaScript', '-e', AIRDROP_JXA, p], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                try:
+                    out = pr.communicate(timeout=1.5)[0].strip()   # 'no' comes back at once; 'ok' keeps the AirDrop window open
+                    if out != 'ok':
+                        subprocess.run(['open', '-R', p], timeout=10)
+                        return self.send(200, json.dumps({'ok': True, 'fallback': True}))
+                except subprocess.TimeoutExpired:
+                    pass   # still running = the AirDrop window is open
+        except Exception as e:
+            return self.send(500, json.dumps({'error': e.__class__.__name__}))
+        self.send(200, json.dumps({'ok': True, 'path': p}))
 
     def stream(self):
         self.send_response(200)

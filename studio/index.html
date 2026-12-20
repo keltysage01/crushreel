@@ -40,14 +40,24 @@ const SETTINGS = {
   },
   // words on the page
   labels: { bin:'Media bin', transcript:'Transcript', viewer:'Viewer', feed:'Robot feed', timeline:'Timeline', notes:'Your notes',
-            send:'Make the next version', mic:'Talk', micOn:'Listening… click to stop', notePlaceholder:'Say or type a change, e.g. "start the music later"',
+            send:'Make the next version', notePlaceholder:'Say or type a change, e.g. "start the music later"',
             pinHint:'Click the timeline to point at a moment', waiting:'Waiting for the robots' },
   maxVersions: 3,
-  // hands-free voice mode
-  voice: { speak:true,              // robots talk back out loud
+  // voice: hold Space (or the big button) and talk. Commands move the screen; anything else becomes a note you can keep, edit or delete.
+  voice: { speak:true,              // robots talk back out loud (only after you've used the voice tools)
            speakWho:['story','qa'], // which robots talk
            voiceName:'Samantha',    // any Mac voice (System Settings > Accessibility > Spoken Content)
-           rate:1.05 },
+           rate:1.05,
+           alwaysListening:false,   // true = start with "Always listening" on (hears everything in the room)
+           holdDelay:250,           // ms you must hold Space before it listens (a quick tap still plays/pauses)
+           keepAfter:4000,          // ms before a new note is kept automatically
+           labels: { hold:'Hold to talk', holdHint:'or hold Space', holdOn:'Let go when done', holdLatched:'Tap to finish', listening:'Listening… let go when done', latched:'Listening… tap to finish',
+                     always:'Always listening', alwaysOn:'Always listening: on', idle:'Hold the button (or Space) and say a note or a command',
+                     heard:'Working on it…', nothing:"Didn't catch that. Hold, talk, then let go.", talking:'is talking', stop:'Stop',
+                     keep:'Keep', edit:'Edit', del:'Delete', kept:'Kept', chipsHint:'Say it or tap it:', noMic:'Voice needs Chrome (or press Fn twice for Mac dictation)' },
+           // the command buttons under the listening strip (say = what tapping it does, same as saying it)
+           chips: [ {label:'▶ Play', say:'play'}, {label:'⏸ Pause', say:'pause'}, {label:'📍 Go to 0:38', ask:'time'}, {label:'🎞 Clip 3', ask:'clip'},
+                    {label:'⏭ Next clip', say:'next clip'}, {label:'↶ Undo', say:'undo'}, {label:'🔊 Read my notes', say:'read my notes'}, {label:'➜ Send notes', say:'send my notes'} ] },
   // robot fun: how long a robot keeps working after its last step, and the flying handoff dots
   crew: { busyFor:3500, handoffs:true, cheer:true },
   typingSpeed: 18,   // ms per step when robot messages type out (lower = faster)
@@ -173,17 +183,56 @@ button:hover{border-color:var(--faint)}
 .cursor{display:inline-block;width:6px;height:13px;background:currentColor;vertical-align:-2px;margin-left:2px;animation:blink 1s steps(1) infinite}
 .bar{height:4px;border-radius:2px;background:var(--line);margin-top:5px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--render);transition:width .4s}
-/* hands-free voice mode */
+/* voice: push to talk, listening strip, confirmation card, command chips (all in the notes panel, never over the video) */
 #vmode.on{background:var(--err);border-color:var(--err);color:#fff;font-weight:700}
-.hud{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:7;display:none;flex-direction:column;align-items:center;gap:6px;pointer-events:none;width:min(560px,90%)}
-.hud.on{display:flex}
-.hud .orb{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ff8f8f,var(--err));box-shadow:0 0 0 0 rgba(255,90,95,.6);animation:orb 1.6s infinite}
-.hud.speaking .orb{background:radial-gradient(circle at 35% 35%,#ffc59b,var(--story));animation:orb 0.8s infinite}
-.hud .said{background:rgba(0,0,0,.75);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:13px;color:var(--text);text-align:center;min-height:30px}
-.hud .said:empty{display:none}
-.toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:8;background:var(--note);color:#111;font-weight:800;padding:6px 14px;border-radius:20px;opacity:0;transition:opacity .25s}
-.toast.on{opacity:1}
-@keyframes orb{0%{box-shadow:0 0 0 0 rgba(255,90,95,.55)}100%{box-shadow:0 0 0 22px rgba(255,90,95,0)}}
+.vbox{display:flex;flex-direction:column;gap:7px}
+.vrow{display:flex;gap:8px;align-items:stretch}
+.hold{flex:none;display:flex;align-items:center;justify-content:center;gap:7px;min-width:150px;min-height:46px;padding:8px 14px;border-radius:24px;font-weight:800;font-size:14px;
+  background:var(--bg);border:2px solid var(--err);color:var(--text);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.hold small{display:block;font-weight:500;font-size:10.5px;color:var(--dim)}
+.hold.on{background:var(--err);color:#fff;transform:scale(1.03)}.hold.on small{color:#ffe1e1}
+.hold:disabled{opacity:.5;cursor:not-allowed}
+.strip{flex:1;min-width:0;display:flex;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-height:46px}
+.strip.on{border-color:var(--err);box-shadow:0 0 0 2px rgba(255,90,95,.18)}
+.strip.talk{border-color:var(--story)}
+.lvl{display:flex;align-items:center;gap:2px;height:22px;flex:none}
+.lvl i{width:3px;height:4px;border-radius:2px;background:var(--faint);transition:height .15s}
+.strip.on .lvl i{background:var(--err);animation:lvl .9s ease-in-out infinite}
+.strip.on.hear .lvl i{animation-duration:.45s}
+.strip.talk .lvl i{background:var(--story);animation:lvl .6s ease-in-out infinite}
+.lvl i:nth-child(2){animation-delay:.12s!important}.lvl i:nth-child(3){animation-delay:.24s!important}.lvl i:nth-child(4){animation-delay:.36s!important}.lvl i:nth-child(5){animation-delay:.48s!important}
+@keyframes lvl{0%,100%{height:4px}50%{height:20px}}
+.words{flex:1;min-width:0;font-size:12.5px;color:var(--dim);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.strip.on .words,.strip.talk .words{color:var(--text)}
+.words .cur{color:var(--text);font-weight:600}
+.strip button{flex:none;padding:3px 9px;font-size:11.5px}
+.vopt{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim);cursor:pointer;user-select:none}
+.vopt input{accent-color:var(--err)}
+.vopt.on{color:var(--err);font-weight:700}
+.vcard{display:none;border:1px solid var(--line);border-left:3px solid var(--note);border-radius:8px;background:var(--bg);padding:7px 9px;font-size:12.5px;gap:8px;align-items:center;flex-wrap:wrap;animation:slide .25s}
+.vcard.on{display:flex}
+.vcard.cmd{border-left-color:var(--rules)}
+.vcard.err{border-left-color:var(--warn)}
+.vcard .what{flex:1 1 180px;min-width:0}
+.vcard .what b{font:600 11px ui-monospace,Menlo,monospace;color:var(--note);display:block}
+.vcard.cmd .what{font-weight:700}
+.vcard .btns{display:flex;gap:5px;flex:none}
+.vcard .btns button{padding:4px 10px;font-size:12px}
+.vcard .keep{background:var(--note);color:#111;border-color:var(--note);font-weight:700}
+.vcard .del{color:var(--err)}
+.vcard .tbar{flex-basis:100%;height:2px;background:var(--line);border-radius:1px;overflow:hidden}
+.vcard .tbar i{display:block;height:100%;background:var(--note);width:100%}
+.chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.chips .hint{font-size:10.5px;color:var(--faint);margin-right:2px;white-space:nowrap}
+@media (pointer:coarse){ .hold small{display:none} }   /* no Space bar on a phone or iPad */
+.chips button{padding:3px 9px;font-size:11.5px;border-radius:14px;white-space:nowrap}
+.chips button.open{border-color:var(--note);color:var(--note)}
+.ask{display:none;gap:5px;align-items:center;flex-wrap:wrap}
+.ask.on{display:flex}.ask .hint{font-size:10.5px;color:var(--faint)}
+.ask button{padding:3px 10px;font-size:11.5px;border-radius:14px;min-width:30px}
+.ask input{width:80px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:3px 7px;font:inherit;font-size:12px}
+.nmk.fresh::before{border-left-color:#fff;border-left-style:dashed}
+.nmk.fresh span{background:#fff;animation:pulse 1s infinite}
 /* voice notes */
 .notes{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--panel2)}
 .notes .row{display:flex;gap:6px;align-items:center}
@@ -259,6 +308,34 @@ button:hover{border-color:var(--faint)}
 .ffil{display:none;align-items:center;gap:6px;padding:6px 12px;font-size:11.5px;color:var(--dim);border-bottom:1px solid var(--line)}
 .ffil.on{display:flex}.ffil b{color:var(--c)}.ffil button{margin-left:auto;padding:2px 8px;font-size:11px}
 .ev.hide{display:none}
+/* ===== SETUP CHECKLIST ===== */
+#setupbtn{display:flex;align-items:center;gap:6px}
+.hdot{width:9px;height:9px;border-radius:50%;background:var(--faint)}
+.hdot.ok{background:var(--rules);box-shadow:0 0 6px var(--rules)}.hdot.bad{background:var(--err);box-shadow:0 0 6px var(--err);animation:pulse 1.2s infinite}
+.setup{position:fixed;top:50px;right:12px;z-index:40;width:min(420px,calc(100vw - 24px));max-height:70vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.6);padding:10px 12px;display:none}
+.setup.on{display:block}
+.setup h4{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:6px;display:flex;align-items:center}
+.setup h4 button{margin-left:auto;padding:2px 8px;font-size:11px}
+.hrow{display:grid;grid-template-columns:14px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line);align-items:start}
+.hrow .hdot{margin-top:4px}
+.hrow b{font-weight:600}.hrow code{display:block;margin-top:3px;font:11px ui-monospace,Menlo,monospace;color:var(--warn);word-break:break-all;user-select:all}
+/* ===== RESULT: saved file, send to phone, time saved ===== */
+.result{display:none;padding:10px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(61,220,151,.08),transparent);gap:8px;flex-direction:column}
+.result.on{display:flex;animation:slide .4s}
+.feed{overflow-y:auto}.feed .events{min-height:200px;flex:1 0 200px}.feed .notes{flex:none}
+.saved{font-weight:700;color:var(--rules);font-size:12.5px}.saved span{color:var(--dim);font-weight:500;font:11.5px ui-monospace,Menlo,monospace}
+.acts{display:flex;flex-wrap:wrap;gap:6px}.acts button{font-size:12px;padding:5px 9px}
+.acts .air{background:#1d6fe0;border-color:#1d6fe0;color:#fff;font-weight:700}
+.amsg{font-size:11px;color:var(--dim);min-height:14px}
+.tsave{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.tsave div{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+.tsave b{display:block;font:700 15px ui-monospace,Menlo,monospace;color:var(--text)}.tsave small{color:var(--dim);font-size:10.5px;line-height:1.3;display:block}
+.tsave .est{grid-column:1/-1;font-size:10.5px;color:var(--faint);background:none;border:none;padding:0}
+.ba{display:flex;flex-direction:column;gap:4px}
+.ba .lab{font:600 10px ui-monospace,Menlo,monospace;color:var(--faint);display:flex;justify-content:space-between}
+.ba .rw{display:flex;height:26px;gap:1px;border-radius:4px;overflow:hidden;transition:width 1.2s cubic-bezier(.3,.9,.3,1)}
+.ba .rw i{display:block;height:100%;background:#10233a no-repeat;background-size:auto 100%;flex:none;border-right:1px solid #000}
+.ba .reel i{background-color:var(--story)}
 /* ===== RESPONSIVE: big Mac, small window, iPad, iPhone ===== */
 @media (max-width:1280px){
   .main{grid-template-columns:min(var(--binW,300px),240px) 1fr min(var(--feedW,400px),330px)}
@@ -282,6 +359,8 @@ button:hover{border-color:var(--faint)}
   .trans{max-height:42vh}
   .tline{height:230px;border-top:1px solid var(--line)}
   .frame.wide{width:calc(100% - 24px)}
+  .hold{min-height:56px;min-width:170px;font-size:15px}
+  .chips button{padding:5px 11px;font-size:12.5px}
 }
 @media (max-width:560px){   /* iPhone */
   html,body{font-size:12px}
@@ -300,7 +379,13 @@ button:hover{border-color:var(--faint)}
   .notes textarea{height:56px;font-size:16px}   /* 16px stops iPhone zooming in */
   .proof span{font-size:10.5px}
   .tline{height:210px}
-  .hud{width:94%}
+  .vrow{flex-direction:column}
+  .hold{min-height:64px;font-size:17px;border-radius:32px;width:100%}
+  .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  .ask button{padding:7px 13px;font-size:14px}
+  .ask input{font-size:16px;width:96px}
+  .chips button{padding:6px 11px;font-size:13px}
+  .vcard .btns button{padding:8px 14px;font-size:14px}
 }
 </style>
 </head>
@@ -313,11 +398,13 @@ button:hover{border-color:var(--faint)}
     <span class="chip" id="pfmt">no format yet</span>
     <div class="vers" id="vers">Version <i></i><i></i><i></i></div>
     <div class="grow"></div>
-    <button id="vmode" title="Talk to the studio hands-free">🎙 Voice mode</button>
+    <button id="setupbtn" title="Check that every tool crushreel needs is installed"><span class="hdot" id="hdot"></span>Setup</button>
+    <button id="vmode" title="Hold to talk (or hold Space). Click to jump to the voice tools.">🎙 Talk</button>
     <button id="replay" title="Watch this session again from the start">⟲ Replay session</button>
     <div class="live" id="live"><span class="dot"></span><span id="livet">IDLE</span></div>
     <div class="clock" id="clock">0:00</div>
   </div>
+  <div class="setup" id="setup"><h4>Setup checklist <button id="hrecheck">Check again</button></h4><div id="hlist">Checking…</div></div>
   <div class="robots" id="robots"></div>
   <div class="main">
     <div class="panel left">
@@ -339,20 +426,33 @@ button:hover{border-color:var(--faint)}
         <div class="overlay" id="overlay"><div class="scan" id="scan"></div><div class="sub" id="ovsub">Rendering</div><div class="big" id="ovpct">0%</div></div>
         <button class="playbtn" id="playbtn">▶ Play with sound</button>
       </div>
-      <div class="hud" id="hud"><div class="orb"></div><div class="said" id="said"></div></div>
-      <div class="toast" id="toast"></div>
     </div>
     <div class="panel feed">
       <div class="ph">Robot feed <span class="n" id="nev">0 steps</span></div>
       <div class="proof" id="proof"></div>
+      <div class="result" id="result">
+        <div class="saved" id="rsaved"></div>
+        <div class="acts"><button class="air" id="rair" title="Send the share copy to your iPhone">📲 AirDrop to phone</button><button id="rfinder">📁 Show in Finder</button><button id="rcopy">📋 Copy file path</button></div>
+        <div class="amsg" id="ramsg"></div>
+        <div class="tsave" id="rtime"></div>
+        <div class="ba" id="rba"></div>
+      </div>
       <div class="ffil" id="ffil"><span>Showing only <b id="ffwho"></b>'s work</span><button id="ffall">Show all</button></div>
       <div class="events" id="events"></div>
       <div class="notes" id="notes">
         <div class="ph" style="padding:0;border:none"><span id="lbl-notes">Your notes</span><span class="n" id="nver"></span></div>
         <div class="nlist" id="nlist"></div>
         <div class="row"><span class="pin" id="pin" title="Click the timeline to point at a moment. Click here to clear.">📍 whole video</span><span class="nmeta" id="pinhint"></span></div>
+        <div class="vbox" id="vbox">
+          <div class="vrow"><button class="hold" id="mic" title="Press and hold while you talk. Let go when done.">🎙 <span><span id="holdl">Hold to talk</span><small id="holdh">or hold Space</small></span></button>
+            <div class="strip" id="strip"><div class="lvl"><i></i><i></i><i></i><i></i><i></i></div><div class="words" id="said"></div><button id="vstop" hidden>Stop</button></div></div>
+          <div class="vcard" id="vcard"></div>
+          <div class="chips" id="chips"></div>
+          <div class="ask" id="vask"></div>
+          <label class="vopt" id="vopt"><input type="checkbox" id="always"><span id="alwaysl">Always listening</span></label>
+        </div>
         <div class="row"><textarea id="ntext"></textarea></div>
-        <div class="row"><button class="mic" id="mic">🎙 Talk</button><button id="addnote">Add note</button><div class="grow"></div><button class="send" id="send" disabled>Make the next version →</button></div>
+        <div class="row"><button id="addnote">Add note</button><div class="grow"></div><button class="send" id="send" disabled>Make the next version →</button></div>
       </div>
     </div>
   </div>
@@ -394,7 +494,7 @@ function reset(){
   Object.values(busyT).forEach(clearTimeout); lastCrew = null;
   $('robots').innerHTML = crewList.map(([k,b]) => `<div class="bot" id="bot-${k}" style="--c:${b.c}"><div class="av">${robotSVG(b.hex)}<i class="ring"></i><i class="sp" style="--a:20deg"></i><i class="sp" style="--a:140deg"></i><i class="sp" style="--a:260deg"></i><b class="yay">✓</b></div><div style="min-width:0;flex:1"><div class="nm">${b.name}</div><div class="task" id="task-${k}">${b.idle}</div><div class="dots" id="dots-${k}"></div></div><div class="side"><span class="cnt" id="cnt-${k}"></span><span class="tm" id="tm-${k}"></span></div></div>`).join('');
   crewList.forEach(([k]) => { $('bot-'+k).title = 'Click to see everything ' + BOTS[k].name + ' did'; $('bot-'+k).onclick = () => setFilter(S.filter === k ? null : k); });
-  setFilter(null); drawProof();
+  setFilter(null); drawProof(); $('result').classList.remove('on'); S.result = null; S.versionStart = null;
   ['bin','trans','events'].forEach(id => $(id).innerHTML = '');
   $('tracks').querySelectorAll('.track,.mk').forEach(e => e.remove());
   $('pname').textContent = 'waiting for clips'; $('pfmt').textContent = 'no format yet'; $('tinfo').textContent = 'empty';
@@ -441,6 +541,62 @@ function botActive(who, task, e){
   if (e && e.kind !== 'progress') { const dt = $('dots-'+who); const i = document.createElement('i'); i.className = e.kind; i.title = e.msg || ''; dt.appendChild(i); while (dt.children.length > 14) dt.firstChild.remove(); }
   if (e && e.t) { const w = S.work[who] || (S.work[who] = {first:e.t, last:e.t}); if (e.t - w.last < 60) w.sum = (w.sum||0) + (e.t - w.last); w.last = e.t; $('tm-'+who).textContent = w.sum >= 1 ? fmtT(w.sum) : ''; }
   S.botCount[who] = (S.botCount[who]||0) + 1; $('cnt-'+who).textContent = S.botCount[who];
+}
+
+// ===== SETUP CHECKLIST (from /api/health, which runs scripts/setup-check.sh) =====
+async function checkSetup(open){
+  $('hlist').textContent = 'Checking…'; $('hdot').className = 'hdot';
+  let items = [];
+  try { const r = await fetch('/api/health', {headers:{'X-Studio-Token':TOKEN}}); items = await r.json(); }
+  catch (_) { items = [{name:'studio server', ok:false, fix:'run /crushreel again so the studio server starts'}]; }
+  const sr = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  items.push({name:'Chrome (for Talk and voice mode)', ok:sr, fix:'open this page in Google Chrome: http://127.0.0.1:4747'});
+  const bad = items.filter(x => !x.ok);
+  $('hdot').className = 'hdot ' + (bad.length ? 'bad' : 'ok');
+  $('setupbtn').title = bad.length ? bad.length + ' thing(s) to fix' : 'Everything is installed';
+  $('hlist').innerHTML = items.map(x => `<div class="hrow"><span class="hdot ${x.ok ? 'ok' : 'bad'}"></span><div><b>${esc(x.name)}</b>${x.ok ? '' : `<code>${esc(x.fix)}</code>`}</div></div>`).join('');
+  if (open && bad.length) $('setup').classList.add('on');
+}
+$('setupbtn').onclick = () => $('setup').classList.toggle('on');
+$('hrecheck').onclick = () => checkSetup(false);
+
+// ===== RESULT: proof the reel is saved, send it to the phone, time saved =====
+const fmtSize = b => b > 1e9 ? (b/1e9).toFixed(2) + ' GB' : (b/1e6).toFixed(1) + ' MB';
+async function fileAct(act){
+  if (!S.result) return; const m = $('ramsg'); m.textContent = '';
+  try {
+    const r = await fetch('/api/' + act, {method:'POST', headers:{'Content-Type':'application/json', 'X-Studio-Token':TOKEN}, body:JSON.stringify({path:S.result.phone})});
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status);
+    m.textContent = act === 'copy' ? 'Copied: ' + j.path : act === 'reveal' ? 'Opened in Finder' :
+      j.fallback ? 'AirDrop is off on this Mac: Finder is open, right-click the file > Share > AirDrop' : 'AirDrop is open: pick your iPhone';
+  } catch (err) { m.textContent = 'Could not do that (' + err.message + ')'; }
+}
+$('rair').onclick = () => fileAct('airdrop'); $('rfinder').onclick = () => fileAct('reveal'); $('rcopy').onclick = () => fileAct('copy');
+async function showResult(e){
+  const d = e.data || {}, P = S.plan; const phone = d.share || d.video;
+  S.result = {phone, main:d.video};
+  const name = phone.split('/').pop();
+  let size = '';
+  try { const r = await fetch('/api/fileinfo?path=' + encodeURIComponent(phone), {headers:{'X-Studio-Token':TOKEN}}); if (r.ok) size = fmtSize((await r.json()).size); } catch (_) {}
+  const dims = P ? `${P.W}×${P.H}` : '';
+  $('rsaved').innerHTML = `✓ Saved <span>${esc(name)}${size ? ' · ' + size : ''}${dims ? ' · ' + dims : ''}</span>`;
+  const v = $('vid'); v.addEventListener('loadedmetadata', () => { if (v.videoWidth && S.view === 'final') $('rsaved').innerHTML = `✓ Saved <span>${esc(name)}${size ? ' · ' + size : ''} · ${v.videoWidth}×${v.videoHeight}</span>`; }, {once:true});
+  // time: from the start of this version (session start, or Connor's notes) to the finished file
+  const start = S.versionStart || S.t0, made = Math.max(0, e.t - start);
+  const clips = Object.values(S.clips), raw = clips.reduce((a, c) => a + (c.dur || 0), 0), reel = P ? P.total : 0;
+  $('rtime').innerHTML = `<div><b>${fmtT(made)}</b><small>robots' time for this version${S.versionStart ? ' (from your notes)' : ''}</small></div>`
+    + `<div><b>${fmtT(raw)} → ${fmtT(reel)}</b><small>raw footage → finished reel</small></div>`
+    + (raw ? `<div class="est">Estimate: by hand you'd spend at least ${fmtT(raw)} just watching the raw footage once, before any cutting, captions or export.</div>` : '');
+  // before/after strip: raw clips at their real lengths, shrinking to the reel
+  if (raw && P) {
+    const W = 100, sc = W / raw;
+    const rawSeg = clips.map(c => `<i style="width:${(c.dur||0)*sc}%;${c.thumb ? `background-image:url(/media/${c.thumb});background-position:-${Math.floor((c.dur||0)/2)*14.6}px 0` : ''}" title="${esc(c.name)} ${fmtT(c.dur||0)}"></i>`).join('');
+    const reelSeg = P.clips.map(c => `<i style="width:${c.dur/reel*100}%;background-color:${c.grade === 'underwater' ? 'var(--qa)' : 'var(--story)'}"></i>`).join('');
+    $('rba').innerHTML = `<div class="lab"><span>Before: ${clips.length} raw clips · ${fmtT(raw)}</span></div><div class="rw" style="width:100%">${rawSeg}</div>`
+      + `<div class="lab"><span>After: the reel · ${fmtT(reel)} (${Math.round(reel/raw*100)}% of the footage)</span></div><div class="rw reel" id="rreel" style="width:100%">${reelSeg}</div>`;
+    const rr = $('rreel'); requestAnimationFrame(() => requestAnimationFrame(() => rr.style.width = Math.max(4, reel * sc) + '%'));
+  } else $('rba').innerHTML = '';
+  $('result').classList.add('on');
 }
 
 // ===== PROOF: running totals of real work, and a per-robot work log =====
@@ -622,11 +778,10 @@ $('tracks').addEventListener('pointermove', e => {
 const endScrub = e => { if (!scrub) return; const t = tAt(e); $('tracks').classList.remove('scrubbing'); setPin(t);
   if (scrub.wasPlaying) $('vid').play().catch(()=>{}); scrub = null; };
 $('tracks').addEventListener('pointerup', endScrub); $('tracks').addEventListener('pointercancel', endScrub);
-// keyboard: space = play/pause, arrows = step 1 s (shift = 5 s)
+// keyboard: arrows = step 1 s (shift = 5 s). Space (tap = play/pause, hold = talk) lives in the VOICE section.
 document.addEventListener('keydown', e => {
   if (/TEXTAREA|INPUT/.test(document.activeElement.tagName) || !S.final) return;
   const v = $('vid');
-  if (e.code === 'Space') { e.preventDefault(); if (S.view !== 'final') showFinal(0, true); else v.paused ? v.play() : v.pause(); }
   if (e.code === 'ArrowRight' || e.code === 'ArrowLeft') { e.preventDefault(); const d = (e.shiftKey ? 5 : 1) * (e.code === 'ArrowRight' ? 1 : -1); const t = Math.max(0, Math.min(total, (S.view === 'final' ? v.currentTime : pinAt || 0) + d)); showFinal(t, false); setPin(t); }
 });
 $('vid').addEventListener('timeupdate', () => { if (S.final && S.view === 'final' && !S.rendering && !scrub) { movePlayhead($('vid').currentTime); $('hookpv').style.opacity = 0; } });
@@ -668,6 +823,8 @@ function apply(e, animate){
     const b = document.querySelectorAll('#lane-video .blk')[d.cut]; if (b) { b.style.boxShadow = '0 0 0 2px var(--render), 0 0 16px var(--render)'; setTimeout(() => b.style.boxShadow = '', 1200); }
   }
   if (e.who === 'qa' && e.kind === 'ok' && d.at != null) { S.qaCuts.push(d.at); if (S.plan) marker(d.at, 'var(--qa)', '✓', 0, animate); }
+  if (e.who === 'connor' && e.kind === 'notes') S.versionStart = e.t;
+  if (e.kind === 'output' && d.video && e.who === 'render') showResult(e);
   if (e.kind === 'output' && d.video) { d.video = d.share || d.video;
     S.rendering = false; $('overlay').classList.remove('on'); S.final = d.video; S.view = 'final';
     const v = $('vid'); $('empty').style.display = 'none'; v.src = '/media/' + d.video; v.controls = true; v.muted = true; v.loop = false;
@@ -697,9 +854,9 @@ function setPin(t){
 $('pin').onclick = () => setPin(null);
 function drawNotes(){
   $('nlist').innerHTML = notes.map((n, k) => `<div class="nitem"><b>${n.at != null ? fmtT(n.at) : 'all'}</b><span>${esc(n.text)}</span><button data-k="${k}" title="Remove">✕</button></div>`).join('');
-  $('nlist').querySelectorAll('button').forEach(b => b.onclick = () => { notes.splice(+b.dataset.k, 1); drawNotes(); });
+  $('nlist').querySelectorAll('button').forEach(b => b.onclick = () => { const n = notes.splice(+b.dataset.k, 1)[0]; if (n && n === vNote) closeCard(); drawNotes(); });
   $('tracks').querySelectorAll('.nmk:not(.pending)').forEach(x => x.remove());
-  notes.forEach(n => { if (n.at == null) return; const m = document.createElement('div'); m.className = 'nmk'; m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
+  notes.forEach(n => { if (n.at == null) return; const m = document.createElement('div'); m.className = 'nmk' + (n === vNote ? ' fresh' : ''); m.style.left = (92 + n.at*scale) + 'px'; m.innerHTML = '<span></span>'; $('tracks').appendChild(m); });
   const v = S.plan ? S.plan.version : 0;
   $('send').disabled = !notes.length || !S.plan; $('nver').textContent = S.plan ? `next: version ${v + 1} of ${SETTINGS.maxVersions}` : '';
   if (S.plan && v >= SETTINGS.maxVersions) $('nver').textContent = `version ${v} was the last one`;
@@ -710,19 +867,8 @@ function addNote(){
 }
 $('addnote').onclick = addNote;
 $('ntext').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); addNote(); } });
-// mic: Chrome's built-in speech to text (Mac dictation, Fn Fn, also works in the box)
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition; let rec = null, base = '';
-$('mic').textContent = '🎙 ' + SETTINGS.labels.mic;
-if (!SR) { $('mic').title = 'This browser has no speech to text: use Chrome, or Mac dictation (press Fn twice)'; }
-$('mic').onclick = () => {
-  if (!SR) { $('ntext').focus(); $('ntext').placeholder = 'No mic in this browser: press Fn twice for Mac dictation, or type'; return; }
-  if (rec) { rec.stop(); return; }
-  rec = new SR(); rec.lang = 'en-US'; rec.continuous = true; rec.interimResults = true; base = $('ntext').value ? $('ntext').value.trim() + ' ' : '';
-  rec.onresult = ev => { let fin = '', tmp = ''; for (const r of ev.results) (r.isFinal ? (fin += r[0].transcript) : (tmp += r[0].transcript)); $('ntext').value = base + fin + tmp; };
-  rec.onend = () => { rec = null; $('mic').classList.remove('on'); $('mic').textContent = '🎙 ' + SETTINGS.labels.mic; if ($('ntext').value.trim()) addNote(); };
-  rec.onerror = ev => { $('ntext').placeholder = 'Mic problem (' + ev.error + '). Allow the mic for this page, or type.'; };
-  rec.start(); $('mic').classList.add('on'); $('mic').textContent = '⏺ ' + SETTINGS.labels.micOn;
-};
+// speech to text: Chrome's built-in (the VOICE section below uses it)
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 $('send').onclick = async () => {
   if (!notes.length) return; $('send').disabled = true;
   try {
@@ -732,11 +878,14 @@ $('send').onclick = async () => {
   } catch (err) { $('nver').textContent = 'Could not send. Is /crushreel still running?'; $('send').disabled = false; }
 };
 
-// ===== HANDS-FREE VOICE MODE =====
-// Turn it on once. Commands move the screen right away; anything else becomes a note at the spot on screen.
+// ===== VOICE: PUSH TO TALK =====
+// Hold Space (or the big "Hold to talk" button) and talk, let go when done. Nothing is heard unless you hold it,
+// unless you tick "Always listening". Commands move the screen right away; anything else becomes a note at the spot on screen,
+// shown on a card with Keep / Edit / Delete (kept by itself after a few seconds).
 // Commands: play · pause/stop · go to 38 seconds / go to 1:20 · show clip 4 · next/previous clip · back to the start
-//           undo (remove last note) · read my notes · make the next version / that's it · voice off
-let vOn = false, vRec = null, speaking = false;
+//           undo (remove last note) · read my notes · make the next version / send my notes · voice off (stops always listening)
+const VL = SETTINGS.voice.labels;
+let ptt = null, always = false, aRec = null, speaking = false, speakName = '', vUsed = false;
 const NUM = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60};
 function words2num(t){ return t.replace(/\b(twenty|thirty|forty|fifty)[ -](one|two|three|four|five|six|seven|eight|nine)\b/g, (m, a, b) => NUM[a] + NUM[b]).replace(/\b[a-z]+\b/g, w => NUM[w] != null ? NUM[w] : w); }
 function parseTime(t){
@@ -745,58 +894,196 @@ function parseTime(t){
   m = t.match(/(\d+(?:\.\d+)?)\s*min\w*(?:\s*(?:and\s*)?(\d+(?:\.\d+)?))?/); if (m) return +m[1]*60 + (m[2] ? +m[2] : 0);
   m = t.match(/(\d+(?:\.\d+)?)/); return m ? +m[1] : null;
 }
-function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 1800); }
 function here(){ return pinAt != null ? pinAt : (S.final && S.view === 'final' ? $('vid').currentTime : null); }
+
+// ---------- the listening strip ----------
+function stripState(){
+  const st = $('strip'), on = !!ptt || (always && !!aRec && !speaking);
+  st.classList.toggle('on', on); st.classList.toggle('talk', speaking); if (!on) st.classList.remove('hear');
+  $('mic').classList.toggle('on', !!ptt); $('vmode').classList.toggle('on', !!ptt || always);
+  $('holdl').textContent = ptt ? (ptt.stopping ? VL.heard : ptt.latched ? VL.holdLatched : VL.holdOn) : VL.hold;
+  $('holdh').textContent = ptt ? '' : VL.holdHint;
+  $('vstop').hidden = !speaking; $('vstop').textContent = '■ ' + VL.stop;
+  $('vopt').classList.toggle('on', always); $('alwaysl').textContent = always ? VL.alwaysOn : VL.always; $('always').checked = always;
+  if (speaking) $('said').innerHTML = `🔊 <span class="cur">${esc(speakName)}</span> ${esc(VL.talking)}`;
+  else if (on && !$('said').dataset.heard) $('said').textContent = ptt && ptt.latched ? VL.latched : VL.listening;
+  else if (!on && !$('said').dataset.heard) $('said').textContent = VL.idle;
+}
+function showWords(text, final){
+  const w = $('said'); if (!text) { delete w.dataset.heard; stripState(); return; }
+  w.dataset.heard = 1; w.innerHTML = final ? '“' + esc(text) + '”' : '<span class="cur">' + esc(text) + '</span>…';
+}
+
+// ---------- the confirmation card ----------
+const showVoice = () => { if (innerWidth > 860) $('vbox').scrollIntoView({block:'nearest'}); };   // desktop: scroll the robot feed so the voice tools show (phones keep the video in view)
+const KEEP = SETTINGS.voice.keepAfter; let cardT = null, vNote = null;
+function closeCard(){ clearTimeout(cardT); cardT = null; const had = vNote; vNote = null; $('vcard').className = 'vcard'; $('vcard').innerHTML = ''; if (had) drawNotes(); }
+function showCard(msg, kind = 'cmd'){
+  closeCard(); showVoice(); const c = $('vcard'); c.className = 'vcard on ' + kind; c.innerHTML = `<div class="what">${esc(msg)}</div>`;
+  cardT = setTimeout(closeCard, kind === 'err' ? 5000 : 2800);
+}
+function noteCard(n){
+  closeCard(); showVoice(); vNote = n; drawNotes(); const c = $('vcard'); c.className = 'vcard on note';
+  c.innerHTML = `<div class="what"><b>✎ Note ${n.at != null ? 'at ' + fmtT(n.at) : 'for the whole video'}${n.clip ? ' · clip ' + n.clip : ''}</b>“${esc(n.text)}”</div>` +
+    `<div class="btns"><button class="keep">✓ ${esc(VL.keep)}</button><button class="edit">✎ ${esc(VL.edit)}</button><button class="del">🗑 ${esc(VL.del)}</button></div><div class="tbar"><i></i></div>`;
+  const bar = c.querySelector('.tbar i');
+  const run = () => { clearTimeout(cardT); bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth; bar.style.transition = `width ${KEEP}ms linear`; bar.style.width = '0%'; cardT = setTimeout(closeCard, KEEP); };
+  c.onmouseenter = () => { clearTimeout(cardT); bar.style.transition = 'none'; bar.style.width = '100%'; };   // hovering pauses the auto-keep
+  c.onmouseleave = () => { if (vNote === n) run(); };
+  c.querySelector('.keep').onclick = closeCard;
+  c.querySelector('.edit').onclick = () => { const i = notes.indexOf(n); if (i >= 0) notes.splice(i, 1); closeCard(); drawNotes(); setPin(n.at); $('ntext').value = n.text; $('ntext').focus(); };
+  c.querySelector('.del').onclick = () => { const i = notes.indexOf(n); if (i >= 0) notes.splice(i, 1); closeCard(); drawNotes(); showCard('🗑 Deleted that note'); };
+  run();
+}
+
+// ---------- robots talking back ----------
 function speak(e){
-  const V = SETTINGS.voice; if (!vOn || !V.speak || !window.speechSynthesis) return;
-  if (typeof e === 'object') { if (!V.speakWho.includes(e.who) || !['say','ok','warn','error'].includes(e.kind) || !e.msg) return; if (e.who === 'qa' && !(e.data && e.data.done)) return; e = e.msg; }
+  const V = SETTINGS.voice; if (!vUsed || !V.speak || !window.speechSynthesis) return;
+  let who = null;
+  if (typeof e === 'object') { if (ptt || !V.speakWho.includes(e.who) || !['say','ok','warn','error'].includes(e.kind) || !e.msg) return; if (e.who === 'qa' && !(e.data && e.data.done)) return; who = e.who; e = e.msg; }
   const u = new SpeechSynthesisUtterance(String(e).replace(/[“”"]/g, '')); u.rate = V.rate;
   const pick = speechSynthesis.getVoices().find(v => v.name.startsWith(V.voiceName)); if (pick) u.voice = pick;
-  u.onstart = () => { speaking = true; $('hud').classList.add('speaking'); if (vRec) try { vRec.abort(); } catch(_){} };
-  u.onend = () => { speaking = false; $('hud').classList.remove('speaking'); if (vOn && !speechSynthesis.speaking) listen(); };
+  u.onstart = () => { speaking = true; speakName = who && BOTS[who] ? BOTS[who].name : 'Studio'; if (aRec) { try { aRec.abort(); } catch(_){} } stripState(); };   // never listen while a robot talks
+  u.onend = u.onerror = () => setTimeout(() => { if (speechSynthesis.speaking || speechSynthesis.pending) return; speaking = false; stripState(); listenAlways(); }, 60);
   speechSynthesis.speak(u);
 }
+function stopTalking(){ if (window.speechSynthesis) speechSynthesis.cancel(); speaking = false; stripState(); listenAlways(); }
+$('vstop').onclick = stopTalking;
+
+// ---------- commands (spoken, typed into command(), or tapped on a chip) ----------
+function jump(s, label){ setPin(s); if (S.final) showFinal(s, false); else { const w = where(s); if (w.src) lookAt(w.src, w.src_at); } showCard(label); }
 function command(raw){
   const t = raw.toLowerCase().trim().replace(/[.!?,]/g, ''); if (!t) return;
-  $('said').textContent = '“' + raw.trim() + '”';
+  vUsed = true; showWords(raw.trim(), true);
   const P = S.plan, v = $('vid');
-  if (/^(voice off|stop listening|turn off voice)/.test(t)) return toggleVoice(false);
-  if (/^(play|play it|play that|resume)$/.test(t)) { if (S.final) { showFinal(S.view === 'final' ? v.currentTime : 0, true); v.muted = false; } return toast('▶ Play'); }
-  if (/^(pause|stop|hold on|wait)$/.test(t)) { v.pause(); return toast('⏸ Paused'); }
-  if (/^(back to the start|from the top|start over|restart|beginning)/.test(t)) { setPin(0); showFinal(0, false); return toast('⏮ Start'); }
+  if (/^(voice off|stop listening|turn off voice)/.test(t)) { setAlways(false); return showCard('🎙 Stopped listening'); }
+  if (/^(play|play it|play that|resume)$/.test(t)) { if (!S.final) return showCard('Nothing to play yet: the reel is not rendered', 'err'); showFinal(S.view === 'final' ? v.currentTime : 0, true); v.muted = false; return showCard('▶ Playing'); }
+  if (/^(pause|stop|hold on|wait)$/.test(t)) { v.pause(); return showCard('⏸ Paused'); }
+  if (/^(back to the start|from the top|start over|restart|beginning)/.test(t)) { return jump(0, '⏮ Back to the start'); }
   let m = t.match(/^(?:go|jump|skip|take me|move)\s*(?:to|back to)?\s+(.+)$/);
-  if (m) { const s = parseTime(m[1]); if (s != null && s <= total) { setPin(s); showFinal(s, false); return toast('📍 ' + fmtT(s)); } }
+  if (m && !/^clip\b/.test(m[1])) { const s = parseTime(m[1]);
+    if (s != null && !S.plan && !S.final) return showCard('Nothing on the timeline yet to jump around in', 'err');
+    if (s != null && s <= total) return jump(s, '📍 Jumped to ' + fmtT(s));
+    if (s != null) return showCard(`📍 ${fmtT(s)} is past the end (the reel is ${fmtT(total)})`, 'err'); }
   m = t.match(/^(?:show|go to|jump to)?\s*clip\s+(\w+)/);
-  if (m && P) { const k = +words2num(m[1]) - 1; const c = P.clips[k]; if (c) { setPin(c.start + 0.05); showFinal(c.start + 0.05, false); return toast('🎞 Clip ' + (k + 1)); } }
-  if (/^(next clip|previous clip|last clip|go back a clip)/.test(t) && P) {
+  if (m) { if (!P) return showCard('No clips on the timeline yet', 'err');
+    const k = +words2num(m[1]) - 1; const c = P.clips[k];
+    if (c) return jump(c.start + 0.05, '🎞 Clip ' + (k + 1)); return showCard(`There is no clip ${m[1]} (there are ${P.clips.length})`, 'err'); }
+  if (/^(next clip|previous clip|last clip|go back a clip)/.test(t)) { if (!P) return showCard('No clips on the timeline yet', 'err');
     const now = here() || 0; const k = P.clips.findIndex(c => now >= c.start && now < c.start + c.dur);
-    const j = /next/.test(t) ? k + 1 : k - 1; const c = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; setPin(c.start + 0.05); showFinal(c.start + 0.05, false); return toast('🎞 Clip ' + (P.clips.indexOf(c) + 1));
+    const j = /next/.test(t) ? k + 1 : k - 1; const c = P.clips[Math.max(0, Math.min(P.clips.length - 1, j))]; return jump(c.start + 0.05, '🎞 Clip ' + (P.clips.indexOf(c) + 1));
   }
-  if (/^(undo|remove (?:the )?last note|delete (?:the )?last note|scratch that)/.test(t)) { notes.pop(); drawNotes(); speak('Removed it.'); return toast('↶ Removed last note'); }
-  if (/^(read (?:me )?my notes|what are my notes)/.test(t)) { speak(notes.length ? notes.map((n, k) => `${k + 1}. ${n.at != null ? 'At ' + fmtT(n.at) + ', ' : ''}${n.text}`).join('. ') : 'No notes yet.'); return; }
-  if (/(make the next version|that's it|thats it|send it|send my notes|i'm done|im done|go ahead)/.test(t)) {
-    if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return; }
-    speak(`Got it. ${notes.length} note${notes.length > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return toast('➜ Sent');
+  if (/^(undo|remove (?:the )?last note|delete (?:the )?last note|scratch that)/.test(t)) {
+    if (!notes.length) return showCard('↶ No notes to undo', 'err');
+    const n = notes.pop(); if (n === vNote) vNote = null; drawNotes(); speak('Removed it.'); return showCard('↶ Removed: “' + n.text + '”'); }
+  if (/^(read (?:me )?my notes|what are my notes)/.test(t)) {
+    speak(notes.length ? notes.map((n, k) => `${k + 1}. ${n.at != null ? 'At ' + fmtT(n.at) + ', ' : ''}${n.text}`).join('. ') : 'No notes yet.');
+    return showCard(notes.length ? `🔊 Reading ${notes.length} note${notes.length > 1 ? 's' : ''}` : '🔊 No notes yet'); }
+  if (/(make the next version|that's it|thats it|send it|send my notes|send notes|i'm done|im done|go ahead)/.test(t)) {
+    if (!notes.length) { speak('No notes yet. Point at a spot and tell me what to change.'); return showCard('➜ No notes to send yet', 'err'); }
+    if (!S.plan || $('send').disabled) return showCard('➜ Nothing to send to yet: is /crushreel running?', 'err');
+    const k = notes.length; closeCard(); speak(`Got it. ${k} note${k > 1 ? 's' : ''}. Sending them now.`); $('send').click(); return showCard(`➜ Sending ${k} note${k > 1 ? 's' : ''} to the robots`);
   }
   // anything else is a note at the spot on screen
-  const at = here(); notes.push({text: raw.trim(), at: at == null ? null : +at.toFixed(2), ...where(at)}); setPin(null); drawNotes();
-  toast('✎ Note' + (at != null ? ' at ' + fmtT(at) : ''));
+  const at = here(); const n = {text: raw.trim(), at: at == null ? null : +at.toFixed(2), ...where(at)}; notes.push(n); setPin(null); noteCard(n);
 }
-function listen(){
-  if (!vOn || speaking || vRec) return;
-  vRec = new SR(); vRec.lang = 'en-US'; vRec.continuous = true; vRec.interimResults = true;
-  vRec.onresult = ev => { for (let k = ev.resultIndex; k < ev.results.length; k++) { const r = ev.results[k]; if (r.isFinal) command(r[0].transcript); else $('said').textContent = r[0].transcript + '…'; } };
-  vRec.onend = () => { vRec = null; if (vOn && !speaking) setTimeout(listen, 250); };   // Chrome stops after silence: keep listening
-  vRec.onerror = ev => { if (ev.error === 'not-allowed') { toggleVoice(false); toast('Allow the mic for this page'); } };
-  try { vRec.start(); } catch(_) { vRec = null; }
+
+// ---------- push to talk ----------
+function startTalk(src){
+  if (!SR) return showCard(VL.noMic, 'err');
+  if (ptt) return;
+  vUsed = true; if (speaking) stopTalking();
+  if (aRec) { const r = aRec; aRec = null; try { r.abort(); } catch(_){} }
+  const me = {rec: new SR(), fin: '', tmp: '', t0: Date.now(), src, latched: false, stopping: false}; ptt = me;
+  const r = me.rec; r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+  r.onresult = ev => { let fin = '', tmp = ''; for (const x of ev.results) (x.isFinal ? (fin += x[0].transcript) : (tmp += x[0].transcript)); me.fin = fin; me.tmp = tmp; showWords((fin + ' ' + tmp).trim()); };
+  r.onsoundstart = () => $('strip').classList.add('hear');
+  r.onerror = ev => { me.err = ev.error; };
+  r.onend = () => {
+    if (ptt === me) ptt = null; const text = (me.fin + ' ' + me.tmp).trim(); showWords(''); stripState();
+    if (me.err === 'not-allowed' || me.err === 'service-not-allowed') showCard('Allow the mic for this page (click the icon at the left of the address bar)', 'err');
+    else if (text) command(text); else if (me.err && me.err !== 'no-speech' && me.err !== 'aborted') showCard('Mic problem (' + me.err + '). Try again, or type the note.', 'err');
+    else showCard(VL.nothing, 'err');
+    listenAlways();
+  };
+  try { r.start(); } catch(_) { ptt = null; }
+  showWords(''); stripState(); showVoice();
 }
-function toggleVoice(on){
-  if (on && !SR) { toast('Voice mode needs Chrome'); return; }
-  vOn = on; $('vmode').classList.toggle('on', on); $('vmode').textContent = on ? '⏺ Voice on' : '🎙 Voice mode'; $('hud').classList.toggle('on', on); $('said').textContent = '';
-  if (on) { if (rec) rec.stop(); listen(); speak('Voice mode on. Point at a spot, or just tell me what to change.'); }
-  else { if (vRec) try { vRec.abort(); } catch(_){} vRec = null; if (window.speechSynthesis) speechSynthesis.cancel(); }
+function endTalk(){ if (!ptt || ptt.stopping) return; ptt.stopping = true; stripState(); try { ptt.rec.stop(); } catch(_){} }
+function bindHold(el){
+  el.addEventListener('pointerdown', e => {
+    if (e.button > 0) return; e.preventDefault();
+    if (ptt) { endTalk(); return; }   // tap again to finish (latched)
+    startTalk(el.id); try { el.setPointerCapture(e.pointerId); } catch(_){}
+  });
+  el.addEventListener('pointerup', () => {
+    if (!ptt || ptt.stopping) return;
+    if (Date.now() - ptt.t0 < 350 && !ptt.fin && !ptt.tmp) { ptt.latched = true; stripState(); }   // a quick tap: keep listening until tapped again
+    else endTalk();
+  });
+  el.addEventListener('pointercancel', endTalk);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+  el.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ptt ? endTalk() : (startTalk(el.id), ptt && (ptt.latched = true), stripState()); } });
 }
-$('vmode').onclick = () => toggleVoice(!vOn);
+bindHold($('mic')); bindHold($('vmode'));
+// Space: a quick tap plays/pauses like before; hold it to talk
+let spaceT = null, spaceHeld = false;
+const typing = () => { const a = document.activeElement; return a && (/TEXTAREA|INPUT|SELECT/.test(a.tagName) || a.isContentEditable); };
+function playPause(){ if (!S.final) return; const v = $('vid'); if (S.view !== 'final') showFinal(0, true); else if (v.paused) v.play().catch(() => {}); else v.pause(); }
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || typing()) return; e.preventDefault();
+  if (e.repeat || spaceT || spaceHeld) return;
+  spaceT = setTimeout(() => { spaceT = null; spaceHeld = true; startTalk('space'); }, SETTINGS.voice.holdDelay);
+});
+document.addEventListener('keyup', e => {
+  if (e.code !== 'Space' || typing()) return; e.preventDefault();
+  if (spaceT) { clearTimeout(spaceT); spaceT = null; playPause(); }
+  else if (spaceHeld) { spaceHeld = false; endTalk(); }
+});
+window.addEventListener('blur', () => { if (spaceT) { clearTimeout(spaceT); spaceT = null; } if (spaceHeld) { spaceHeld = false; endTalk(); } });
+
+// ---------- always listening (optional, off by default) ----------
+function listenAlways(){
+  if (!always || speaking || ptt || aRec || !SR) return;
+  const r = new SR(); aRec = r; r.lang = 'en-US'; r.continuous = true; r.interimResults = true;
+  r.onresult = ev => { for (let k = ev.resultIndex; k < ev.results.length; k++) { const x = ev.results[k]; if (x.isFinal) command(x[0].transcript); else showWords(x[0].transcript); } };
+  r.onsoundstart = () => $('strip').classList.add('hear');
+  r.onend = () => { if (aRec === r) aRec = null; showWords(''); stripState(); if (always && !speaking && !ptt) setTimeout(listenAlways, 250); };   // Chrome stops after silence: keep listening
+  r.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { setAlways(false); showCard('Allow the mic for this page', 'err'); } };
+  try { r.start(); } catch(_) { aRec = null; }
+  stripState();
+}
+function setAlways(on){
+  if (on && !SR) { showCard(VL.noMic, 'err'); on = false; }
+  always = on; if (on) { vUsed = true; listenAlways(); } else if (aRec) { const r = aRec; aRec = null; try { r.abort(); } catch(_){} }
+  showWords(''); stripState();
+}
+$('always').onchange = e => setAlways(e.target.checked);
+
+// ---------- command chips ----------
+function buildChips(){
+  $('chips').innerHTML = `<span class="hint">${esc(VL.chipsHint)}</span>` + SETTINGS.voice.chips.map((c, k) => `<button data-k="${k}" title="${c.say ? 'Same as saying “' + esc(c.say) + '”' : 'Pick one'}">${esc(c.label)}</button>`).join('');
+  $('chips').querySelectorAll('button[data-k]').forEach(b => b.onclick = () => {
+    const c = SETTINGS.voice.chips[+b.dataset.k], ask = $('vask'), open = b.classList.contains('open');
+    $('chips').querySelectorAll('button.open').forEach(x => x.classList.remove('open')); ask.classList.remove('on'); ask.innerHTML = '';
+    if (c.say) return command(c.say);
+    if (open) return;
+    if (c.ask === 'clip') {
+      if (!S.plan) return showCard('No clips on the timeline yet', 'err');
+      ask.innerHTML = '<span class="hint">Clip:</span>' + S.plan.clips.map((_, k) => `<button data-c="${k + 1}">${k + 1}</button>`).join('');
+      ask.querySelectorAll('button').forEach(x => x.onclick = () => { ask.classList.remove('on'); b.classList.remove('open'); command('clip ' + x.dataset.c); });
+    } else {
+      const now = here(); ask.innerHTML = `<span class="hint">Go to:</span><input id="vaskt" placeholder="${now != null ? fmtT(now) : '0:38'}"><button id="vaskgo">Go</button>`;
+      const go = () => { const val = $('vaskt').value.trim() || $('vaskt').placeholder; ask.classList.remove('on'); b.classList.remove('open'); command('go to ' + val); };
+      $('vaskgo').onclick = go; $('vaskt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } if (e.key === 'Escape') { ask.classList.remove('on'); b.classList.remove('open'); } };
+      setTimeout(() => { if ($('vaskt')) $('vaskt').focus(); }, 0);
+    }
+    b.classList.add('open'); ask.classList.add('on');
+  });
+}
+buildChips();
+if (!SR) { $('mic').title = VL.noMic; }
+always = false; setAlways(!!SETTINGS.voice.alwaysListening);
 if (window.speechSynthesis) speechSynthesis.getVoices();
 
 // ===== LIVE (stream from the robots) + REPLAY =====
@@ -807,7 +1094,7 @@ function connect(){
   es.addEventListener('reset', () => { all = []; reset(); });
 }
 let live = false;
-reset(); connect();
+reset(); connect(); checkSetup(true);
 setTimeout(() => { live = true; }, 900); // events already in the file show at once; new ones animate
 setInterval(() => { if (S.t0) $('clock').textContent = fmtT((S.done || replaying ? S.last : Date.now()/1000) - S.t0); }, 500);
 $('replay').onclick = () => {
