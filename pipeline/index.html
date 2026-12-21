@@ -151,6 +151,8 @@ textarea{font:inherit;color:var(--text);background:var(--bg2);border:1px solid v
 .badge{position:absolute;top:10px;left:10px;z-index:2;font:800 11px/1 sans-serif;padding:5px 8px;border-radius:20px;background:rgba(0,0,0,.7);border:1px solid rgba(255,255,255,.15)}
 .badge.r{left:auto;right:10px}.badge.win{background:linear-gradient(90deg,var(--hot),var(--gold));color:#1a0b00;border:none;animation:glow 1.6s ease-in-out infinite alternate}
 .orig{font-size:11.5px;color:var(--gold);background:rgba(255,209,102,.08);border:1px solid rgba(255,209,102,.25);border-radius:8px;padding:4px 8px}
+.orig b{display:inline!important;font-size:inherit!important}#pstats{white-space:nowrap}#pstats svg{vertical-align:middle}
+.orig img{width:30px;height:44px;object-fit:cover;border-radius:5px;vertical-align:middle;margin-right:6px}
 .card .orig{position:absolute;left:12px;right:12px;bottom:76px;background:rgba(0,0,0,.6)}
 .vs{font-size:11.5px;font-weight:800}.vs.up{color:var(--yes)}.vs.dn{color:var(--dim)}
 .wait{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--tweak)}.wait::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--tweak);animation:pulse 1.2s infinite}
@@ -506,8 +508,9 @@ body.more .where{display:none}
   <div class="streak" id="streak" title="Swipes in a row">0 in a row</div>
   <div class="kpi hs"><b class="num" id="kposts">0</b><small>posts</small></div>
   <div class="kpi views"><b class="num" id="kviews">0</b><small>total views</small></div>
-  <button id="pstats" title="Your Instagram numbers, laid out like Instagram" onclick="location.href='/stats/'"><i data-ic="up"></i>Insights</button><button id="ptop" title="Things to say in Claude Code"><i data-ic="term"></i>What to say</button><button id="mute" title="Sounds on/off"></button>
+  <button id="ptop" title="Things to say in Claude Code"><i data-ic="term"></i>What to say</button><button id="mute" title="Sounds on/off"></button>
   </div>
+  <button class="morebtn" id="pstats" title="Your Instagram numbers, laid out like Instagram" onclick="location.href='/stats/'"><i data-ic="up"></i>Insights</button>
   <button class="morebtn" id="morebtn" aria-expanded="false"><span>More</span></button>
 </div>
 <div class="intro more-only" id="intro"><div class="t"><b>Your terminal does the work</b><span id="introt"></span></div><div class="ia"><button id="allp">See every prompt</button><button id="introx">Got it</button></div></div>
@@ -606,7 +609,9 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 const media = p => '/media/' + encodeURI(p);
 const K = n => n >= 1e6 ? (n/1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n/1e3) + 'K' : n >= 1e3 ? (n/1e3).toFixed(1) + 'K' : String(n|0);
 const pretty = id => { let x = String(id); const S = (typeof D !== 'undefined' && D && D.sources) || {}; const k = Object.keys(S).find(i => x.startsWith(i + '-'));
-  if (k) x = x.slice(k.length + 1) + (S[k].rank ? ' (#' + S[k].rank + ')' : ''); return x.replace(/-v(\d+)/, ' · v$1').replace(/-/g, ' '); };
+  if (k) { const c = S[k].caption || ''; x = x.slice(k.length + 1); if (S[k].rank) x += ' (#' + S[k].rank + ')';
+    else if (c && /^hook-v\d+$/.test(x)) return (c.length > 30 ? c.slice(0, 30).trim() + '…' : c) + ' · ' + x.slice(5); }   // a remake is called what the original was called
+  return x.replace(/-v(\d+)/, ' · v$1').replace(/-/g, ' '); };
 const clock = t => new Date(t*1000).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
 const dayShort = t => { const d = new Date(t*1000), diff = Math.round((new Date(d.toDateString()) - new Date(new Date().toDateString()))/864e5);
   return diff === 0 ? 'Today' : diff === 1 ? 'Tmrw' : d.toLocaleDateString([], {weekday:'short'}); };
@@ -691,8 +696,8 @@ const by = st => D.reels.filter(r => r.stage === st);
 const views = r => (r.totals && r.totals.views) || 0;
 const PL = SETTINGS.platforms;
 // the original reel a trial reel was made from: its file name starts with the original's id (e.g. DebFy0Ip7p3-hook2-v1)
-const src = r => { const S = D.sources || {}; const k = Object.keys(S).find(id => r.id.startsWith(id)); return k ? {id: k, ...S[k]} : null; };
-const srcLine = r => { const o = src(r); return o ? `<div class="orig">${ic('star')} Original: <b>${K(o.views)}</b> views${o.caption ? ' · “' + esc(o.caption.slice(0, 48)) + (o.caption.length > 48 ? '…' : '') + '”' : ''}</div>` : ''; };
+const src = r => { const S = D.sources || {}; const k = r.source || Object.keys(S).find(id => r.id.startsWith(id)); return k && S[k] ? {id: k, ...S[k]} : null; };
+const srcLine = r => { const o = src(r); return o ? `<div class="orig">${o.img ? `<img src="${esc(o.img)}" alt="Original cover">` : ic('star')} Original: <b>${K(o.views)}</b> views${o.caption ? ' · “' + esc(o.caption.slice(0, 48)) + (o.caption.length > 48 ? '…' : '') + '”' : ''}</div>` : ''; };
 
 // ===== SOUND + FX =====
 let muted = !SETTINGS.sounds || localStorage.getItem('pipe.mute') === '1', AC = null;
@@ -752,7 +757,7 @@ function drawRail(){
     if (i < keys.length - 1) $('p-'+i).classList.toggle('idle', !counts[k] && !counts[keys[i+1]]); });
   prevCounts = counts;
 }
-function placePipes(){ const rr = $('rail').getBoundingClientRect(), keys = Object.keys(SETTINGS.stages);
+function placePipes(){ if (!$('rail').children.length) return; const rr = $('rail').getBoundingClientRect(), keys = Object.keys(SETTINGS.stages);
   keys.slice(0, -1).forEach((k, i) => { const a = $('n-'+k).getBoundingClientRect(), b = $('n-'+keys[i+1]).getBoundingClientRect(), p = $('p-'+i);
     p.style.left = (a.right - rr.left) + 'px'; p.style.width = Math.max(0, b.left - a.right) + 'px'; }); }
 function go(k){ view = k; localStorage.setItem('pipe.view', k); closeTweak(); scrollTo(0, 0); document.querySelectorAll('main section').forEach(s => s.classList.toggle('on', s.id === 's-'+k)); lastSig = ''; schedSeen = false; render(); }
@@ -789,9 +794,11 @@ function drawMaking(){
 }
 
 // ===== REVIEW (swipe: right yes, left no, down tweaks) =====
+let pinned = null;   // a reel opened from Insights goes to the top of the pile
+const toWatch = () => by('review').sort((a, b) => (b.id === pinned) - (a.id === pinned) || a.moved - b.moved);
 let deckIds = null;   // null = not drawn yet, so an empty list still draws its message
 function drawDeck(){
-  const q = by('review').sort((a, b) => a.moved - b.moved), ids = q.map(r => r.id);
+  const q = toWatch(), ids = q.map(r => r.id);
   $('rejbtn').textContent = `Skipped videos (${by('rejected').length})`;
   if (deckIds && ids.join() === deckIds.join()) return; deckIds = ids;
   const deck = $('deck'); ['bno','btw','byes'].forEach(b => $(b).disabled = !q.length); drawReviewGrid(q); $('rcount').textContent = q.length ? q.length + ' waiting' : '';
@@ -1009,7 +1016,7 @@ function drawEditing(){
   $('esub').textContent = n ? 'Your notes wait here. Each edited video comes back to Watch.' : 'Tap “Edit Something” on a video in Watch, and it shows up here.';
   $('ebtns').style.display = n ? '' : 'none'; $('ebtns').nextElementSibling.style.display = n ? '' : 'none';
   const ed = tw.find(r => hasStudio(r.id)); $('eeditor').style.display = ed ? '' : 'none'; $('eeditor').onclick = () => ed && openStudio(ed.id);
-  patchList($('editgrid'), [...tw.map(r => ['t:' + r.id, `<div class="tile">${thumb(r)}<span class="badge">${ic('pen')}edit</span><div class="bd"><div class="nm">${esc(pretty(r.id))}</div><div class="note">${esc(r.note)}</div><span class="wait">Waiting for the robots · ${ago(r.moved)}</span><div class="row">${hasStudio(r.id) ? `<button class="sbtn" data-st="${esc(r.id)}">Open in editor</button>` : ''}<button data-un="${esc(r.id)}">Never mind, watch it again</button></div></div></div>`]), ...rr.map(r => ['r:' + r.id, `<div class="tile">${thumb(r)}<span class="badge win">${ic('loop')}new version</span><div class="bd"><div class="nm">${esc(pretty(r.id))}</div><div class="note">${r.rerender.note ? esc(r.rerender.note) : 'Fresh hook, same footage'} · ${K(views(r))} views so far</div><span class="wait">Waiting for the robots · ${ago(r.rerender.t)}</span></div></div>`])],
+  patchList($('editgrid'), [...tw.map(r => ['t:' + r.id, `<div class="tile">${thumb(r)}<span class="badge">${ic('pen')}edit</span><div class="bd"><div class="nm">${esc(pretty(r.id))}</div><div class="note">${esc(r.note)}</div>${srcLine(r)}<span class="wait">Waiting for the robots · ${ago(r.moved)}</span><div class="row">${hasStudio(r.id) ? `<button class="sbtn" data-st="${esc(r.id)}">Open in editor</button>` : ''}<button data-un="${esc(r.id)}">Never mind, watch it again</button></div></div></div>`]), ...rr.map(r => ['r:' + r.id, `<div class="tile">${thumb(r)}<span class="badge win">${ic('loop')}new version</span><div class="bd"><div class="nm">${esc(pretty(r.id))}</div><div class="note">${r.rerender.note ? esc(r.rerender.note) : 'Fresh hook, same footage'} · ${K(views(r))} views so far</div><span class="wait">Waiting for the robots · ${ago(r.rerender.t)}</span></div></div>`])],
     '');
   $('editgrid').querySelectorAll('[data-st]').forEach(b => b.onclick = () => openStudio(b.dataset.st));
   $('editgrid').querySelectorAll('[data-un]').forEach(b => b.onclick = () => api('unedit', {id: b.dataset.un}).then(() => toast('Back in Watch')));
@@ -1100,7 +1107,7 @@ function drawLive(){
     const pp = Object.entries(r.per || {}).map(([p, x]) => `<span style="--c:${(PL[p] || {}).color || '#888'}">${(PL[p] || {}).short || p} ${x.views != null ? K(x.views) : ''}${x.n > 1 ? ' ×' + x.n : ''}</span>`).join('');
     return `<div class="tile" style="${win ? 'border-color:var(--hot);box-shadow:0 0 30px -10px var(--hot)' : ''}">${thumb(r)}
       ${win ? '<span class="badge win">' + ic('flame') + 'Winner</span>' : k === 0 && views(r) ? '<span class="badge win">' + ic('crown') + '#1</span>' : ''}<span class="badge r">posted ${r.posts.length}×</span>
-      <div class="bd"><div class="nm">${esc(pretty(r.id))}</div><div class="vbig num">${K(t.views || 0)} <span class="tiny">views</span></div>${src(r) ? `<span class="vs ${views(r) >= src(r).views ? 'up' : 'dn'}">${Math.round(views(r) / src(r).views * 100)}% of the original's ${K(src(r).views)}</span>` : ''}<div class="more-only">${spark(r)}</div><div class="pp">${pp}</div>
+      <div class="bd"><div class="nm">${esc(pretty(r.id))}</div>${srcLine(r)}<div class="vbig num">${K(t.views || 0)} <span class="tiny">views</span></div>${src(r) ? `<span class="vs ${views(r) >= src(r).views ? 'up' : 'dn'}">${Math.round(views(r) / src(r).views * 100)}% of the original's ${K(src(r).views)}</span>` : ''}<div class="more-only">${spark(r)}</div><div class="pp">${pp}</div>
       <div class="stats more-only"><div><b>${K(t.likes||0)}</b><small>likes</small></div><div><b>${K(t.comments||0)}</b><small>comm.</small></div><div><b>${K(t.shares||0)}</b><small>shares</small></div><div><b>${K(t.saves||0)}</b><small>saves</small></div></div>
       <div class="tiny">last posted ${ago(r.posts[r.posts.length-1].t)}${r.rerender && r.rerender.status === 'waiting' ? ' · new version on the way' : r.rerender && r.rerender.by ? ' · new version: ' + esc(pretty(r.rerender.by)) : ''}</div>
       <div class="row more-only"><button data-repost="${esc(r.id)}" ${r.stage === 'queue' ? 'disabled' : ''}>${r.stage === 'queue' ? ic('cal') + 'Scheduling' : ic('send') + 'Post again'}</button><button data-rerender="${esc(r.id)}" ${r.rerender && r.rerender.status === 'waiting' ? 'disabled' : ''}>${ic('loop')}Make a new version</button></div></div></div>`; })()]),
@@ -1122,7 +1129,7 @@ function render(){
   if (!D) return;
   drawRail(); drawGoal(); drawTicker(); drawLive(); drawMetricool(); drawLevel();
   if (view === 'making') { $('lanes').dataset.h = ''; drawMaking(); }
-  if (view === 'review') { drawDeck(); drawRejected(); drawReviewGrid(by('review').sort((a, b) => a.moved - b.moved)); }
+  if (view === 'review') { drawDeck(); drawRejected(); drawReviewGrid(toWatch()); }
   if (view === 'editing') drawEditing();
   if (view === 'schedule') drawSchedule();
 }
@@ -1147,7 +1154,19 @@ function copyIt(b){ const t = b.dataset.say, label = b.innerHTML;
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(done, () => toast('Say this in Claude Code: ' + t)); }
 document.querySelectorAll('[data-say]').forEach(b => b.addEventListener('click', () => toTerminal(b.dataset.say, b)));
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
-setRmode(rmode); go(view); pull(); setInterval(pull, 2500);
+// from Insights: ?reel=<id> shows that exact video in its step, ?edit=<id> opens it in the editor
+async function fromInsights(){
+  let id = QS.get('edit') || QS.get('reel'), r = id && D && D.reels.find(x => x.id === id); if (!id) return;
+  history.replaceState(null, '', location.pathname);   // so a refresh doesn't open it again
+  if (!r) return toast('That video is not here any more');
+  for (let n; r.stage === 'replaced' && (n = D.reels.filter(x => x.base === r.base && x.v > r.v).sort((a, b) => a.v - b.v)[0]);) r = n;   // follow it to the newest version
+  pinned = r.id; deckIds = null; gridIds = null; go({queue:'schedule', editing:'editing', posted:'posted'}[r.stage] || 'review');
+  if (r.stage === 'rejected') { $('rejdrawer').classList.add('on'); toast('You skipped this one. Bring it back here.'); }
+  if (QS.get('edit')) return openStudio(r.id);
+  const el = [...document.querySelectorAll('main section.on [data-key]')].find(x => x.dataset.key.replace(/^[tr]:/, '') === r.id);
+  if (el) { el.scrollIntoView({block:'center'}); el.style.outline = '3px solid var(--accent)'; el.style.outlineOffset = '3px'; setTimeout(() => el.style.outline = '', 4000); }
+}
+setRmode(rmode); go(view); pull().then(fromInsights); setInterval(pull, 2500);
 setTimeout(() => { if (QS.has('setup') || (D && !D.settings.setupDone && !localStorage.getItem('pipe.wskip'))) openWelcome(); }, 900);   // ?setup opens the checklist
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
 </script>

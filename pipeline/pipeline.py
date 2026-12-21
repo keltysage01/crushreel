@@ -17,6 +17,7 @@ Everything the page does, the terminal can do too (Connor asks in plain words, y
   pipeline.py again <id> [platforms]       post a live reel again
   pipeline.py rerender <id> ["note"]       ask for a new version of a winner
   pipeline.py time <id> <platform> "YYYY-MM-DD HH:MM"|auto   the owner's own day and time for one post
+  pipeline.py link <id> <instagram id or link>   which posted reel this video was remade from (names starting with the id link by themselves)
   pipeline.py perday <1-5>                 posts a day per platform
   pipeline.py metricool on|off             after a Metricool tool call works (on) or fails to connect (off)
   pipeline.py level                        his terminal level: how much he does without the page
@@ -95,6 +96,8 @@ def main(a):
     elif cmd == 'time':   # time <id> <platform> "YYYY-MM-DD HH:MM" | auto
         at = '' if a[3] == 'auto' else ' '.join(a[3:]).replace(' ', 'T', 1)
         store.set_slot(s, a[1], a[2], at); store.save(s); print('Time saved.' if at else 'Back to the planned time.')
+    elif cmd == 'link':
+        store.link(s, a[1], a[2]); store.save(s); print('Linked. Insights now shows this video on its original reel.')
     elif cmd == 'perday':
         store.set_settings(s, {'perDay': int(a[1])}); store.save(s); print(f'{s["settings"]["perDay"]} posts a day per platform.')
     elif cmd == 'metricool':

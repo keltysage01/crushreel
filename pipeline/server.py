@@ -56,6 +56,10 @@ class H(BaseHTTPRequestHandler):
             if not self.allowed(): return self.send(403, '{"error":"forbidden"}')
             with LOCK: s = store.sync()
             return self.send(200, json.dumps(store.public(s)))
+        if u.path == '/api/insights':   # the open Insights page keeps itself up to date with this
+            if not self.allowed(): return self.send(403, '{"error":"forbidden"}')
+            with LOCK: s = store.sync()
+            return self.send(200, json.dumps(store.insights(s)))
         if u.path.startswith('/media/'): return self.media(unquote(u.path[7:]))
         if u.path == '/stats':   # so the page's relative thumbs/ links resolve under /stats/
             self.send_response(301); self.send_header('Location', '/stats/'); self.send_header('Content-Length', '0'); self.end_headers(); return

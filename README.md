@@ -38,7 +38,7 @@ Files: `studio/index.html` (the page), `studio/server.py` (the local server), `s
 
 Your reels in an Instagram-style grid with views, likes and comments, plus views by month and your best reel to turn into a trial reel next. Open it from the **Insights** button on the Trial Reels page, or go to http://127.0.0.1:4748/stats.
 
-Say this in Claude Code to fill it or refresh it: `update my CrushFishing stats`. Tap any reel and press **Re-edit & add to trial rotation**: Claude finds the original clip, gives it a fresh hook, and puts it in Review. Nothing posts without your yes.
+Say this in Claude Code to fill it or refresh it: `update my CrushFishing stats`. Tap any reel and press **Re-edit & add to trial rotation**: Claude finds the original clip, gives it a fresh hook, and puts it in Review. Insights and Trial Reels stay in sync: each reel shows where its new version is (being made, ready to watch, being edited, scheduled, posted), and its button opens that exact video or the editor. Trial Reels shows the original's cover and views next to the new one. Nothing posts without your yes.
 
 ## Install (one time, about 30 minutes)
 

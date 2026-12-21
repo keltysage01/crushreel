@@ -448,22 +448,99 @@ def stats_page():
     return open(p, 'rb').read() if os.path.isfile(p) else None
 
 
+# ===== Insights <-> Trial Reels: which posted reel a new video was made from, and where that video is now =====
+def _stats():
+    try: return json.load(open(os.path.join(REEL, 'stats', 'stats.json')))
+    except (FileNotFoundError, ValueError): return {}
+
+
+def prefix(ig):   # file names can't safely start with - or _, and some Instagram ids do
+    return ig if ig[:1].isalnum() else 'ig' + ig
+
+
+def source_of(r, ids):
+    """The original reel's Instagram id: set by hand (pipeline.py link), else the start of the file name (<id>-hook-v1)."""
+    if r.get('source'): return r['source']
+    return next((i for i in sorted(ids, key=len, reverse=True) if r['id'].startswith(prefix(i) + '-')), None)
+
+
+def link(s, rid, ig):
+    m = re.search(r'/(?:reel|p)/([\w-]+)', ig); ig = m[1] if m else ig
+    if not re.fullmatch(r'[\w-]{5,40}', ig): raise ValueError('give the original reel\'s Instagram id or link')
+    s['reels'][rid]['source'] = ig; log(s, rid, 'Linked to its original reel')
+
+
+def sources():
+    """{instagram id: {views, caption, img}} for every original: the Insights numbers, with brand.json's own on top."""
+    out = {}
+    for x in _stats().get('reels', []):
+        out[x['id']] = {'views': x.get('views', 0), 'caption': x.get('caption', '')}
+        if os.path.isfile(os.path.join(REEL, 'stats', 'thumbs', x['id'] + '.jpg')): out[x['id']]['img'] = f'/stats/thumbs/{x["id"]}.jpg'
+    for i, x in brand().get('sources', {}).items(): out[i] = {**out.get(i, {}), **{k: v for k, v in x.items() if v not in ('', None)}}
+    return out
+
+
+def links(s=None):
+    """{instagram id: where its new version is}, for the Insights page. cls colors the chip; reel is the exact video to open."""
+    s = s or load(); st = _stats(); ids = [x['id'] for x in st.get('reels', [])]; out, best = {}, {}
+    for r in s['reels'].values():
+        if r['stage'] == 'replaced': continue
+        i = source_of(r, ids); key = (r['stage'] != 'rejected', r.get('made', 0))   # newest wins; a skipped one only counts if it's all there is
+        if i and (i not in best or key > best[i][0]): best[i] = (key, r)
+    ed = set(saved_sessions()) if best else set()
+    for i, (_, r) in best.items():
+        T = list(r.get('targets', {}).values()); on = [t['status'] for t in T]; stage = r['stage']
+        d = {'reel': r['id'], 'editor': r['id'] in ed}
+        soon = min((t['slot'] for t in T if t.get('slot') and t['status'] in LIVE), default=None)
+        if stage == 'review': d.update(cls='make', label='Ready to watch')
+        elif stage == 'editing': d.update(cls='make', label='Being edited')
+        elif stage == 'rejected': d.update(cls='no', label='You passed on the remake')
+        elif 'posted' in on or r['posts']: d.update(cls='posted', label='Posted, more scheduled' if 'scheduled' in on else 'Posted')
+        elif 'scheduled' in on: d.update(cls='rot', label='Scheduled')
+        elif 'approved' in on: d.update(cls='rot', label='Approved, not in Metricool yet')
+        else: d.update(cls='rot', label='Waiting for your schedule yes')
+        if soon and stage == 'queue': d['slot'] = soon
+        v = sum(latest(p).get('views', 0) for p in r['posts'])
+        if v: d['views'] = v
+        out[i] = d
+    names = {j['name'] for j in making() if not j['done'] and now() - j['last'] < 300 and j['name'] not in s['reels']}
+    for i in ids:   # the robots are on it right now
+        j = next((x for x in names if x.startswith(prefix(i) + '-')), None)
+        if j: out[i] = {'cls': 'make', 'label': 'Being made now', 'making': True}
+    try: asked = open(os.path.join(REEL, '.studio', 'asked.log')).read().splitlines()[-400:]
+    except FileNotFoundError: asked = []
+    for ln in asked:   # Re-edit was pressed; if nothing came of it in a day, the button comes back
+        try: e = json.loads(ln); m = re.search(r'Remake my Instagram reel \S*/reel/([\w-]+)/', e['text'])
+        except (ValueError, KeyError, TypeError): continue
+        if m and m[1] in ids and m[1] not in out and now() - e.get('t', 0) < 86400: out[m[1]] = {'cls': 'make', 'label': 'Re-edit started', 'making': True}
+    for i in st.get('reposted', []): out[i] = {**out.get(i, {}), 'cls': 'no', 'label': 'Reposted before'} if out.get(i, {}).get('cls', 'no') == 'no' else out[i]
+    return out
+
+
+def insights(s=None):
+    """What the open Insights page asks for every few seconds. "stamp" changes when the numbers do."""
+    try: stamp = os.path.getmtime(os.path.join(REEL, 'stats', 'stats.json'))
+    except OSError: stamp = 0
+    return {'links': links(s), 'stamp': stamp}
+
+
 REMAKE = ("Remake my Instagram reel {url} (\"{caption}\", {views} views) as a new trial reel with /crushreel. Find my ORIGINAL raw clip "
           "for it in my camera roll (never use a download from Instagram). Keep the edit close to the original and give it a hook lightly "
-          "reworded from the original reel's hook, in my hook look. Render it so it shows up on my CrushReel page in Review. "
+          "reworded from the original reel's hook, in my hook look. Name it {name} (that exact start is how my Insights page knows which reel it came from), "
+          "and render it so it shows up on my CrushReel page in Review. "
           "Don't schedule or post anything without my yes.") if REEL == os.path.realpath(os.path.expanduser('~/reel-machine')) else ''
 
 
 def remake(rid):
     """The stats page's re-edit button: start Claude Code on brand.json page.remakePrompt for one posted reel.
-    The prompt template may use {id}, {url}, {caption} and {views}, filled from REEL/stats/stats.json."""
+    The prompt template may use {id}, {name}, {url}, {caption} and {views}, filled from REEL/stats/stats.json."""
     rid = str(rid)
     if not re.fullmatch(r'[\w-]{5,40}', rid): raise ValueError('which reel?')
     tpl = (brand().get('page') or {}).get('remakePrompt') or REMAKE
     if not tpl: raise ValueError('No remake prompt is set up in brand.json yet.')
     try: r = next((x for x in json.load(open(os.path.join(REEL, 'stats', 'stats.json')))['reels'] if x['id'] == rid), {})
     except Exception: r = {}
-    text = tpl.format(id=rid, url=f'https://www.instagram.com/reel/{rid}/', caption=' '.join(str(r.get('caption', '')).split())[:120], views=f"{r.get('views', 0):,}")
+    text = tpl.format(id=rid, name=prefix(rid) + '-hook', url=f'https://www.instagram.com/reel/{rid}/', caption=' '.join(str(r.get('caption', '')).split())[:120], views=f"{r.get('views', 0):,}")
     return ask_terminal(text, slash=False)
 
 
@@ -495,16 +572,17 @@ def saved_sessions():
 
 
 def public(s):
-    out = []
+    out = []; orig = sources(); used = {}
     for r in s['reels'].values():
-        x = dict(r); tot, per = {}, {}
+        x = dict(r); i = source_of(r, orig); tot, per = {}, {}
         for p in r['posts']:
             for k, v in latest(p).items():
                 if k == 't': continue
                 tot[k] = tot.get(k, 0) + v
                 per.setdefault(p['platform'], {}); per[p['platform']][k] = per[p['platform']].get(k, 0) + v
             per.setdefault(p['platform'], {}).setdefault('n', 0); per[p['platform']]['n'] += 1
+        if i in orig: x['source'] = i; used[i] = orig[i]
         x['totals'] = tot; x['per'] = per; x['nposts'] = len(r['posts'])
         out.append(x)
     return {'settings': s['settings'], 'progress': progress(s), 'reels': out, 'log': s['log'][-80:], 'slots': upcoming_slots(s['settings'], 12),
-            'platforms': {k: v[0] for k, v in PLATFORMS.items()}, 'making': making(), 'sources': brand().get('sources', {}), 'sessions': saved_sessions(), 'studio': ensure_studio()['url'], 'now': now()}
+            'platforms': {k: v[0] for k, v in PLATFORMS.items()}, 'making': making(), 'sources': {**brand().get('sources', {}), **used}, 'sessions': saved_sessions(), 'studio': ensure_studio()['url'], 'now': now()}

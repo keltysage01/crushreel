@@ -1,10 +1,11 @@
 """CrushFishing Insights: Connor's stats page, full screen, laid out like an Instagram profile + insights.
 Every reel is a tile; tap one for a sheet with its numbers and the main button "Re-edit as a trial reel".
 The top card suggests your best reel that hasn't been remade yet.
+Where each reel's new version is comes from the pipeline (store.links), and the open page refreshes itself.
 Usage: python3 make_stats.py   (run in the stats folder, ~/reel-machine/stats: writes index.html there). The CrushReel pipeline page serves it at http://127.0.0.1:4748/stats and
 rebuilds it on every visit; the buttons only work there (opened as a file, it is read-only).
 Data: stats.json (views/likes/comments the terminal saves: Metricool, or the public Instagram grid), thumbs/<reel id>.jpg covers, ../pipeline/state.json (what's been made)."""
-import json, os, re, html
+import json, os, re, html, sys
 
 # the data folder: where this runs (the page server runs it in REEL/stats), else ~/reel-machine/stats
 HERE = os.getcwd() if os.path.isfile('stats.json') else os.path.join(os.path.expanduser(os.environ.get('REEL_HOME', '~/reel-machine')), 'stats')
@@ -12,31 +13,20 @@ os.makedirs(os.path.join(HERE, 'thumbs'), exist_ok=True)
 try: S = json.load(open(os.path.join(HERE, 'stats.json')))
 except (FileNotFoundError, ValueError):   # first run: an empty page that says how to fill it
     S = {'updated': 'not yet', 'account': 'crushfishing', 'name': 'Connor', 'followers': 0, 'reels': [], 'trialIds': []}
-REPOSTED = set(S.get('reposted', []))   # reels Connor says not to remake
-
-trial = set(S.get('trialIds', [])); status = {}
+trial = set(S.get('trialIds', [])); LINKS = {}
+os.environ['REEL_HOME'] = os.path.dirname(os.path.realpath(HERE))   # the pipeline that goes with this stats folder
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), 'pipeline'))
+STAMP = 0
 try:
-    st = json.load(open(os.path.join(HERE, '..', 'pipeline', 'state.json')))
-    for key, r in st.get('reels', {}).items():
+    import store
+    st = store.load(); I = store.insights(st); LINKS, STAMP = I['links'], I['stamp']
+    for r in st['reels'].values():
         t = (r.get('targets') or {}).get('ig_trial') or {}
-        m = re.search(r'/reel/([\w-]+)', t.get('url', '') or '')
+        m = next((m for m in (re.search(r'/reel/([\w-]+)', p.get('url') or '') for p in r['posts'] if p['platform'] == 'ig_trial') if m), None)
         if t.get('status') == 'posted' and m: trial.add(m[1])
-        src = next((x['id'] for x in S['reels'] if key.startswith(x['id'] + '-')), None)
-        if not src: continue
-        stage = r.get('stage')
-        if t.get('status') == 'posted': status[src] = ('posted', 'Trial reel posted')
-        elif stage in ('queue', 'approved', 'live'): status[src] = ('rot', 'In your trial rotation')
-        elif stage in ('review', 'editing', 'making'): status.setdefault(src, ('make', 'Trial version being made'))
-        elif stage == 'rejected': status.setdefault(src, ('no', 'Reposted before' if src in REPOSTED else 'You passed on the remake'))
-except Exception:
-    pass
-try:   # re-edits already asked for from this page
-    for line in open(os.path.join(HERE, '..', '.studio', 'asked.log')):
-        m = re.search(r'instagram\.com/reel/([\w-]+)/\S* \(', line)
-        if m and m[1] not in status: status[m[1]] = ('make', 'Re-edit started')
-except Exception:
-    pass
-for i in REPOSTED: status.setdefault(i, ('no', 'Reposted before'))
+except Exception as e:
+    print('no pipeline links:', e, file=sys.stderr)
+status = {i: (d['cls'], d['label']) for i, d in LINKS.items()}
 for r in S['reels']: r['trial'] = r['id'] in trial
 
 esc = html.escape
@@ -87,12 +77,11 @@ avgv = allviews // max(len(S['reels']), 1)
 since = f"{MON[int(min(r['t'] for r in S['reels'])[4:6])-1]} {min(r['t'] for r in S['reels'])[:4]}" if S['reels'] else ''
 PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="#fff"/></svg>'
 data = {r['id']: {'cap': r['caption'], 'views': r['views'], 'reach': r.get('reach', 0), 'likes': r.get('likes', 0), 'comments': r.get('comments', 0), 'day': day(r['t']), 'approx': bool(r.get('approx')),
-                  'img': f'thumbs/{r["id"]}.jpg' if has_img(r) else '', 'trial': r['trial'], 'noOrig': bool(r.get('noOriginal')), 'why': r.get('why', ''),
-                  'st': status.get(r['id'], ['', ''])} for r in S['reels']}
+                  'img': f'thumbs/{r["id"]}.jpg' if has_img(r) else '', 'trial': r['trial'], 'noOrig': bool(r.get('noOriginal')), 'why': r.get('why', '')} for r in S['reels']}
 def tile(r):
     s = status.get(r['id'])
     img = f'<img src="thumbs/{esc(r["id"])}.jpg" alt="" loading="lazy">' if has_img(r) else f'<div class="noimg">{esc(r["caption"][:40])}</div>'
-    chip = f'<span class="chip {s[0]}">{esc(s[1])}</span>' if s else ('<span class="chip hot">Top performer</span>' if r['views'] >= 30000 else '')
+    chip = f'<span class="chip {s[0]}">{esc(s[1])}</span>' if s else ('<span class="chip hot">Top performer</span>' if r['views'] >= 30000 else '<span class="chip" hidden></span>')
     return f'''<button class="tile" data-id="{esc(r['id'])}" aria-label="{esc(r['caption'][:80])}">{img}{chip}
 <span class="views">{PLAY}{k(r['views'])}{'+' if r.get('approx') else ''}</span></button>'''
 grid_all = ''.join(tile(r) for r in sorted(S['reels'], key=lambda r: r['t'], reverse=True)) or '<div class="empty"><b>No numbers yet</b>Say <code>update my CrushFishing stats</code> in Claude Code and your reels show up here.</div>'
@@ -109,6 +98,7 @@ if pick:
 hint1 = f"Last 30 days ({S['from'][5:].replace('-', '/')} to {S['to'][5:].replace('-', '/')})" if S.get('from') else f'Every reel since {since}'
 foot = 'Numbers from Metricool.' if S.get('source') == 'metricool' else 'Numbers come from your public Instagram grid, so views over 10K are rounded the way Instagram shows them (76.4K). Connect Metricool to get exact views, reach and daily followers.'
 reels_js = json.dumps(data, ensure_ascii=False).replace('</', '<\\/')   # outside the f-string so Python 3.9 can run this
+links_js = json.dumps(LINKS, ensure_ascii=False).replace('</', '<\\/')
 fstep = (f'''<div class="step"><div class="ic">👤</div><div class="tx"><b>New followers</b><span>+{gained} gained · −{lost} lost</span></div><div class="big">{'+' if net >= 0 else ''}{net}</div></div>''' if days else f'''<div class="step"><div class="ic">👤</div><div class="tx"><b>Followers</b><span>whole account, right now</span></div><div class="big">{n(now)}</div></div>''')
 card2 = (f'''<div class="card rv"><h3>Followers</h3><div class="hint">Gained each day</div>
 <div class="ov"><div><b>{n(now)}</b><span>now</span></div><div><b class="up">+{gained}</b><span>gained</span></div><div><b class="dn">−{lost}</b><span>lost</span></div></div>{spark}</div>''' if days else f'''<div class="card rv"><h3>Views by month</h3><div class="hint">All reels posted that month</div>
@@ -124,7 +114,8 @@ button{{font:inherit;color:inherit}}
 .bar{{position:sticky;top:0;z-index:20;background:rgba(0,0,0,.82);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--line)}}
 .bar .in{{display:flex;align-items:center;justify-content:space-between;padding:16px 32px;transition:padding .25s}}.bar.small .in{{padding:9px 32px}}
 .bar b{{font-size:22px;font-weight:700;letter-spacing:-.3px;transition:font-size .25s}}.bar.small b{{font-size:18px}}.bar span{{color:var(--dim);font-size:13px}}
-.wrap{{padding:0 32px 60px;max-width:1800px;margin:0 auto}}
+.nav{{display:flex;align-items:center;gap:16px}}.back{{background:var(--grad);color:#fff;font-weight:700;font-size:14px;text-decoration:none;padding:9px 16px;border-radius:99px;white-space:nowrap}}.back:hover{{filter:brightness(1.1)}}
+.chip[hidden]{{display:none}}.wrap{{padding:0 32px 60px;max-width:1800px;margin:0 auto}}
 .prof{{display:flex;align-items:center;gap:48px;padding:36px 0 28px}}
 .ring{{flex:none;width:150px;height:150px;border-radius:50%;padding:4px;background:var(--grad)}}
 .ring img{{display:block;width:100%;height:100%;border-radius:50%;object-fit:cover;border:4px solid #000}}
@@ -185,10 +176,11 @@ button{{font:inherit;color:inherit}}
 .toast{{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;background:#fff;color:#000;font-weight:600;padding:12px 18px;border-radius:12px;z-index:60;transition:all .3s;max-width:90vw;pointer-events:none}}.toast.on{{opacity:1;transform:translateX(-50%)}}
 .rv0{{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s ease}}.rv1{{opacity:1;transform:none}}
 .top{{position:fixed;right:24px;bottom:24px;width:48px;height:48px;border-radius:50%;border:0;background:var(--grad);color:#fff;font-size:20px;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .3s,transform .2s;box-shadow:0 6px 20px rgba(240,108,30,.4);z-index:30}}.top.on{{opacity:1;pointer-events:auto}}
-@media (max-width:1000px){{.cards{{grid-template-columns:1fr}}.prof{{gap:24px}}.ring{{width:96px;height:96px}}.wrap,.bar .in,.bar.small .in{{padding-left:14px;padding-right:14px}}.grid{{grid-template-columns:repeat(3,1fr);gap:2px}}.box{{flex-direction:column}}.box .pic{{width:100%;max-height:45vh}}.sug{{flex-direction:column;align-items:flex-start}}}}
+@media (max-width:600px){{.nav span{{display:none}}.nums{{gap:18px;flex-wrap:wrap}}.tabs{{gap:18px}}}}
+@media (max-width:1000px){{.cards{{grid-template-columns:minmax(0,1fr)}}.prof{{gap:24px}}.ring{{width:96px;height:96px}}.wrap,.bar .in,.bar.small .in{{padding-left:14px;padding-right:14px}}.grid{{grid-template-columns:repeat(3,1fr);gap:2px}}.box{{flex-direction:column}}.box .pic{{width:100%;max-height:45vh}}.sug{{flex-direction:column;align-items:flex-start}}}}
 @media (prefers-reduced-motion:reduce){{html{{scroll-behavior:auto}}.rv0{{opacity:1;transform:none;transition:none}}.tile,.card,.top,.go,.box{{transition:none;animation:none}}}}
 </style></head><body>
-<div class="bar"><div class="in"><b>CRUSH<span class="o">FISHING</span> Insights</b><span>updated {esc(S['updated'])}</span></div></div>
+<div class="bar"><div class="in"><b>CRUSH<span class="o">FISHING</span> Insights</b><div class="nav"><span>updated {esc(S['updated'])}</span><a class="back" id="back" href="/">Trial Reels →</a></div></div></div>
 <div class="wrap">
 <div class="prof"><div class="ring">{f'<img src="{avatar}" alt="">' if avatar else ''}</div>
 <div class="who"><h1>{esc(S['account'])}</h1>
@@ -208,7 +200,7 @@ button{{font:inherit;color:inherit}}
 <div class="keys"><span>Trial reels <em>{100*tv/allv:.0f}%</em> of views</span><span>Main feed <em>{100*mv/allv:.0f}%</em></span></div></div>
 {card2}
 <div class="card rv"><h3>Top reels</h3><div class="hint">All time, by views</div>
-{''.join(f'<button class="row" data-open="{esc(r["id"])}"><img src="thumbs/{esc(r["id"])}.jpg" alt=""><div class="rt"><b>{esc(r["caption"][:44])}</b><span>{esc(status[r["id"]][1]) if r["id"] in status else "Not remade yet"}</span></div><div class="rv">{k(r["views"])}</div></button>' for r in [x for x in ranked if has_img(x)][:6])}</div>
+{''.join(f'<button class="row" data-open="{esc(r["id"])}"><img src="thumbs/{esc(r["id"])}.jpg" alt=""><div class="rt"><b>{esc(r["caption"][:44])}</b><span data-stat="{esc(r["id"])}">{esc(status[r["id"]][1]) if r["id"] in status else "Not remade yet"}</span></div><div class="rv">{k(r["views"])}</div></button>' for r in [x for x in ranked if has_img(x)][:6])}</div>
 </div>
 <div class="tabs"><button class="on" data-g="all">All reels</button><button data-g="top">Top performers</button><button data-g="trial">Trial reels</button></div>
 <div class="grid" id="g-all">{grid_all}</div><div class="grid" id="g-top" hidden>{grid_top}</div><div class="grid" id="g-trial" hidden>{grid_t}</div>
@@ -224,26 +216,61 @@ const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"]/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}})[c]);
 const fmt = v => v.toLocaleString();
 function toast(t) {{ const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('on'), 5200); }}
+let LINKS = {links_js}, STAMP = {json.dumps(STAMP)}, openId = null;
+if (!LIVE) $('#back').remove();
+const when = t => new Date(t * 1000).toLocaleString([], {{weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}});
+// the main button for a reel: start a re-edit, or open the exact new version it already has
+function main(id) {{
+  const r = REELS[id], l = LINKS[id];
+  if (l && l.reel && l.cls !== 'no') {{
+    if (l.label === 'Being edited' && l.editor) return {{text: 'Open in editor', href: '/?edit=' + encodeURIComponent(l.reel)}};
+    return {{text: {{'Ready to watch': 'Watch it', 'Being edited': 'See it in Edit'}}[l.label] || (l.cls === 'posted' ? 'See how it’s doing' : 'See it in Schedule'), href: '/?reel=' + encodeURIComponent(l.reel)}};
+  }}
+  if (l) return {{text: l.label, off: true}};
+  if (r && r.noOrig) return {{text: r.why || 'No original camera file found', off: true}};
+  return {{text: 'Re-edit & add to trial rotation'}};
+}}
+function paint(b) {{ if (b._busy) return; const m = main(b.dataset.remake); if (b.textContent !== m.text) b.textContent = m.text; b.disabled = !!m.off; }}
+function apply() {{
+  document.querySelectorAll('.tile').forEach(t => {{ const c = t.querySelector('.chip'), l = LINKS[t.dataset.id], hot = REELS[t.dataset.id].views >= 30000;
+    c.className = 'chip ' + (l ? l.cls : hot ? 'hot' : ''); c.textContent = l ? l.label : hot ? 'Top performer' : ''; c.hidden = !l && !hot; }});
+  document.querySelectorAll('[data-stat]').forEach(e => e.textContent = LINKS[e.dataset.stat] ? LINKS[e.dataset.stat].label : 'Not remade yet');
+  document.querySelectorAll('[data-remake]').forEach(paint);
+}}
+async function pull() {{
+  if (!LIVE || document.hidden) return;
+  try {{
+    const r = await fetch('/api/insights', {{headers: {{'X-Pipe-Token': TOKEN}}}});
+    if (r.status === 403) return location.reload();   // the page server restarted
+    if (!r.ok) return;
+    const j = await r.json(), sheet = $('#sheet').classList.contains('on');
+    if (j.stamp !== STAMP && !sheet) return location.reload();   // new numbers
+    if (JSON.stringify(j.links) === JSON.stringify(LINKS)) return;
+    LINKS = j.links; apply(); if (sheet && openId) open_(openId);
+  }} catch (_) {{}}   // server is off: try again next time
+}}
 async function remake(id, btn) {{
   if (!LIVE) return toast('Open this page from your CrushReel page (127.0.0.1:4748/stats) to use this button.');
-  btn.disabled = true; btn.textContent = 'Starting…';
+  const m = main(id); if (m.href) {{ location.href = m.href; return; }} if (m.off) return;
+  btn._busy = true; btn.disabled = true; btn.textContent = 'Starting…';
   try {{
     const r = await fetch('/api/remake', {{method: 'POST', headers: {{'Content-Type': 'application/json', 'X-Pipe-Token': TOKEN}}, body: JSON.stringify({{id}})}});
     const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || 'That did not work. Try again.');
-    btn.textContent = 'Re-edit started ✓'; REELS[id].st = ['make', 'Re-edit started'];
+    btn._busy = false; LINKS[id] = {{cls: 'make', label: 'Re-edit started', making: true}}; apply();
     toast('A Terminal window opened and Claude is re-editing it with a new hook. It lands in Review on your CrushReel page.');
-  }} catch (e) {{ btn.disabled = false; btn.textContent = 'Try again'; toast(e.message); }}
+  }} catch (e) {{ btn._busy = false; btn.disabled = false; btn.textContent = 'Try again'; toast(e.message); }}
 }}
 function open_(id) {{
-  const r = REELS[id]; if (!r) return;
-  const busy = !!r.st[0], blocked = r.noOrig;
-  const label = blocked ? (r.why || 'No original camera file found') : busy ? r.st[1] : 'Re-edit & add to trial rotation';
+  const r = REELS[id]; if (!r) return; openId = id;
+  const l = LINKS[id], m = main(id);
+  const note = !l ? '' : (l.slot ? ' · ' + when(l.slot) : '') + (l.views ? ' · ' + fmt(l.views) + ' views' : '');
   $('#box').innerHTML = `<div class="pic">${{r.img ? `<img src="${{r.img}}" alt="">` : ''}}</div><div class="info">
-   ${{r.st[1] ? `<span class="st">${{esc(r.st[1])}}</span>` : (r.views >= 30000 ? '<span class="st" style="background:linear-gradient(45deg,#ffb067,#F06C1E)">Did really well</span>' : '')}}
+   ${{l ? `<span class="st">${{l.reel ? 'New version: ' : ''}}${{esc(l.label + note)}}</span>` : (r.views >= 30000 ? '<span class="st" style="background:linear-gradient(45deg,#ffb067,#F06C1E)">Did really well</span>' : '')}}
    <h2>${{esc(r.cap || 'Reel')}}</h2><div class="meta">Posted ${{r.day}}${{r.trial ? ' · trial reel' : ''}}</div>
    <div class="big3"><div><b>${{fmt(r.views)}}${{r.approx ? '+' : ''}}</b><span>views</span></div>${{r.reach ? `<div><b>${{fmt(r.reach)}}</b><span>people reached</span></div>` : `<div><b>${{fmt(r.likes)}}</b><span>likes</span></div><div><b>${{fmt(r.comments)}}</b><span>comments</span></div><div><b>${{r.views ? (100 * (r.likes + r.comments) / r.views).toFixed(1) + '%' : '—'}}</b><span>engagement</span></div>`}}</div>
-   <button class="go mag" ${{busy || blocked ? 'disabled' : ''}} data-remake="${{id}}">${{esc(label)}}</button>
-   <div class="what">Claude finds the original camera file, keeps your edit, gives it a lightly reworded hook, and puts it in Review on your CrushReel page. Approve it there and it joins the trial rotation. Nothing posts without your yes.</div>
+   <button class="go mag" ${{m.off ? 'disabled' : ''}} data-remake="${{id}}">${{esc(m.text)}}</button>
+   ${{l && l.editor && m.text !== 'Open in editor' ? `<a class="ghost" style="text-align:center;text-decoration:none" href="/?edit=${{encodeURIComponent(l.reel)}}">Open in editor</a>` : ''}}
+   <div class="what">${{l && l.reel && l.cls !== 'no' ? 'This reel already has a new version. The button opens that exact video on your Trial Reels page. Nothing posts without your yes.' : l && l.making ? 'Claude is working on it in Terminal. This updates by itself when the video is ready to watch.' : 'Claude finds the original camera file, keeps your edit, gives it a lightly reworded hook, and puts it in Review on your CrushReel page. Approve it there and it joins the trial rotation. Nothing posts without your yes.'}}</div>
    <a class="ghost" style="text-align:center;text-decoration:none" href="https://www.instagram.com/reel/${{id}}/" target="_blank" rel="noopener">Open on Instagram</a></div>`;
   $('#sheet').classList.add('on'); magnet();
 }}
@@ -259,6 +286,7 @@ document.addEventListener('click', e => {{
     ['all', 'top', 'trial'].forEach(g => $('#g-' + g).hidden = g !== t.dataset.g); }}
 }});
 addEventListener('keydown', e => {{ if (e.key === 'Escape') $('#sheet').classList.remove('on'); }});
+apply(); setInterval(pull, 5000); document.addEventListener('visibilitychange', pull);
 const bar = $('.bar'), topBtn = $('#top');
 addEventListener('scroll', () => {{ bar.classList.toggle('small', scrollY > 40); topBtn.classList.toggle('on', scrollY > 900); }}, {{passive: true}});
 const io = new IntersectionObserver(es => es.forEach(e => {{ if (e.isIntersecting) {{ e.target.classList.add('rv1'); io.unobserve(e.target); }} }}), {{threshold: .1}});
