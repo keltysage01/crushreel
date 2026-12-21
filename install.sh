@@ -5,7 +5,8 @@
 set -u
 KIT="$(cd "$(dirname "$0")" && pwd -P)"; REEL="$HOME/reel-machine"
 say(){ printf "\n\033[1m== %s\033[0m\n" "$1"; }
-ask(){ read -r -p "$1 [y/n] " a; [ "$a" = y ] || [ "$a" = Y ]; }
+# ask "question" default: when an AI runs this there is no keyboard to answer with, so use the default and say so.
+ask(){ if [ -t 0 ]; then read -r -p "$1 [y/n] " a; else a="$2"; echo "$1 -> $a (no keyboard here, using the default)"; fi; [ "$a" = y ] || [ "$a" = Y ]; }
 
 # Downloaded as a ZIP (or AirDropped) and run from Downloads? Move the kit to its real home first,
 # so the commands keep working after Downloads is cleaned out.
@@ -36,7 +37,7 @@ brew install whisper-cpp node aubio yt-dlp jq
 if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' subtitles '; then
   echo "Ghost Editor needs ffmpeg with caption support (libass). That build comes from the community 'homebrew-ffmpeg' add-on,"
   echo "which Homebrew doesn't trust by default, and it builds on your Mac (20-40 minutes)."
-  if ask "Trust homebrew-ffmpeg and build it?"; then
+  if ask "Trust homebrew-ffmpeg and build it?" n; then
     brew tap homebrew-ffmpeg/ffmpeg && (brew trust homebrew-ffmpeg/ffmpeg 2>/dev/null || true)
     brew uninstall --ignore-dependencies ffmpeg 2>/dev/null
     brew install homebrew-ffmpeg/ffmpeg/ffmpeg --with-libass || brew install ffmpeg
@@ -52,7 +53,7 @@ grep -q "$PYBIN" ~/.zprofile 2>/dev/null || echo "export PATH=\"$PYBIN:\$PATH\""
 
 say "4/8 Whisper model (466 MB)"
 mkdir -p "$REEL"/{models,clips,work,captions,reels,out,hooks}
-[ -f "$REEL/models/ggml-small.en.bin" ] || curl -L -o "$REEL/models/ggml-small.en.bin" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin
+[ -f "$REEL/models/ggml-small.en.bin" ] || { M="$REEL/models/ggml-small.en.bin"; curl -fL -C - -o "$M.part" https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin && mv "$M.part" "$M"; } || echo "WARN speech model didn't finish downloading: run this script again"
 
 say "5/8 HyperFrames (renders the videos)"
 # Installed as a normal command so it works for Codex AND Claude Code, with no download at render time.
@@ -71,17 +72,19 @@ echo "Claude Code: cd ~/reel-machine, type claude, then /crushreel."
 echo "Codex:       cd ~/reel-machine, type codex, then say: make a reel from my new clips"
 
 say "7/8 Extra skills: Ghost Editor (talking videos), Claude Shorts (find best moments), FFmpeg skill"
-if ask "Install the extras?"; then
+if ask "Install the extras?" y; then
   G=~/.claude/skills/ghost-editor
   [ -d "$G" ] || git clone -q https://github.com/kurbaitaev/ghost-editor "$G"
   ln -sfn "$G" ~/.codex/skills/ghost-editor
   bash "$G/scripts/link_skills.sh" >/dev/null 2>&1
-  python3 "$G/scripts/library_restore.py" || echo "WARN sound library download failed: rerun later"
+  python3 "$G/scripts/library_restore.py" --licensed-only || echo "WARN sound library download failed: rerun later"
   # Ghost Editor ships a retired Gemini model name: swap it for a current one
   grep -rl 'gemini-2.5-flash' --include='*.py' --include='*.sh' --include='*.mjs' "$G" 2>/dev/null | xargs sed -i '' 's/gemini-2\.5-flash/gemini-3.7-flash/g' 2>/dev/null
-  S="$REEL/../reel-tools/claude-shorts"; mkdir -p "$(dirname "$S")"
-  [ -d "$S" ] || git clone -q --depth 1 https://github.com/AgriciDaniel/claude-shorts "$S"
-  (cd "$S" && bash setup.sh && bash install.sh) || echo "WARN Claude Shorts setup failed"
+  if ask "Also install Claude Shorts? (optional, slow, and it does not build on the newest Python yet)" n; then
+    S="$REEL/../reel-tools/claude-shorts"; mkdir -p "$(dirname "$S")"
+    [ -d "$S" ] || git clone -q --depth 1 https://github.com/AgriciDaniel/claude-shorts "$S"
+    (cd "$S" && bash setup.sh && bash install.sh) || echo "WARN Claude Shorts setup failed"
+  fi
   npx -y ffmpeg-skill || echo "WARN ffmpeg-skill install failed"
   echo
   echo "Ghost Editor works better with a free Google Gemini key (some video frames get sent to Google):"
@@ -90,8 +93,8 @@ if ask "Install the extras?"; then
 fi
 
 say "8/8 Posting with Metricool (optional)"
-if command -v claude >/dev/null && ask "Connect Metricool to Claude Code for scheduling posts?"; then
-  claude mcp add --transport http metricool https://ai.metricool.com/mcp 2>/dev/null || true
+if command -v claude >/dev/null && ask "Connect Metricool to Claude Code for scheduling posts?" y; then
+  claude mcp add --scope user --transport http metricool https://ai.metricool.com/mcp 2>/dev/null || true
   echo "Now open Claude Code, type /mcp, pick metricool and sign in. Connect YouTube, Instagram and TikTok inside Metricool first."
 fi
 

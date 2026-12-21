@@ -11,7 +11,7 @@ chk "python Pillow" "python3 -c 'import PIL'" "python3 -m pip install --user --b
 chk "whisper model" "[ -f '$MODEL' ]" "mkdir -p $REEL/models && curl -L -o $MODEL https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin"
 chk "hyperframes" "command -v hyperframes || [ -n '$HF_JS' ]" "npm install -g hyperframes"
 chk "Wispr Flow (talk instead of type)" "[ -d '/Applications/Wispr Flow.app' ]" "brew install --cask wispr-flow, then open it once and sign in"
-chk "music track" "[ -f '$KIT/music/the-long-road.mp3' ]" "download \"The Long Road\" free from mixkit.co (search: the long road) and save it as $KIT/music/the-long-road.mp3"
+[ -f "$KIT/music/the-long-road.mp3" ] && echo "OK      music track" || echo "OPTIONAL music track  ->  download \"The Long Road\" free from mixkit.co (search: the long road) and save it as $KIT/music/the-long-road.mp3 (reels are made without music until then)"
 mkdir -p "$REEL"/{clips,proxies,work,captions,reels,out,hooks}
 echo "folders ready in $REEL (put raw clips in $REEL/clips)"
 exit $miss
